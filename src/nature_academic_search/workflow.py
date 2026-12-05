@@ -9,11 +9,13 @@ import json
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .discovery import analyze_query
 from .errors import DataSourceError
 from .graph import DEFAULT_RELATION_SOURCES, build_citation_graph
 from .provenance import stable_record_id
@@ -21,7 +23,7 @@ from .search import search_all
 from .verification import verify_record
 
 DEFAULT_WORKFLOW_STEPS = ("plan", "search", "verify", "screen", "export")
-WORKFLOW_STEPS = (*DEFAULT_WORKFLOW_STEPS, "expand_citations")
+WORKFLOW_STEPS = (*DEFAULT_WORKFLOW_STEPS, "translate", "expand_citations")
 DEFAULT_OUTPUTS = (
     "run.json",
     "results.json",
@@ -171,10 +173,11 @@ class WorkflowRunner:
         written: set[str] = set()
         model_steps: dict[str, dict[str, Any]] = {}
         search_errors: list[dict[str, Any]] = []
+        effective_workflow = self._maybe_translate_question(workflow, model_steps, search_errors)
         search_result: dict[str, Any] = {"results": [], "errors": None}
         if "search" in workflow.steps:
             try:
-                search_result = _as_dict(self._run_search(workflow))
+                search_result = _as_dict(self._run_search(effective_workflow))
             except Exception as exc:
                 search_result = {"results": [], "errors": [{"error": _safe_error(exc)}]}
             if search_result.get("errors"):
@@ -182,7 +185,9 @@ class WorkflowRunner:
                     {**error, "error": _safe_error(error["error"])}
                     for error in search_result["errors"]
                 ]
-                search_errors = [{"step": "search", **error} for error in search_result["errors"]]
+                search_errors.extend(
+                    [{"step": "search", **error} for error in search_result["errors"]]
+                )
             self._write_json(destination, "results.json", search_result)
             written.add("results.json")
 
@@ -286,6 +291,67 @@ class WorkflowRunner:
             "privacy": {"allow_full_text": bool(workflow.privacy.get("allow_full_text", False))},
         }
 
+    def _maybe_translate_question(
+        self,
+        workflow: WorkflowSpec,
+        model_steps: dict[str, dict[str, Any]],
+        errors: list[dict[str, Any]],
+    ) -> WorkflowSpec:
+        explicit_step = "translate" in workflow.steps
+        translate_opt = workflow.search.get("translate_query")
+        if translate_opt is False and not explicit_step:
+            return workflow
+        contains_cjk = bool(analyze_query(workflow.question).get("contains_cjk"))
+        should_translate = explicit_step or bool(translate_opt) or (
+            translate_opt is None and contains_cjk and self.provider is not None
+        )
+        if not should_translate:
+            return workflow
+        if self.provider is None:
+            model_steps["translate"] = {
+                "status": "skipped",
+                "reason": "provider_not_configured",
+            }
+            return workflow
+        try:
+            entity_type = str(workflow.search.get("entity_type", "publication"))
+            if hasattr(self.provider, "translate_search_query"):
+                translated = self.provider.translate_search_query(
+                    workflow.question,
+                    entity_type=entity_type,
+                )
+                english_query = str(translated.get("english_query") or "").strip()
+            else:
+                response = self.provider.generate_json(
+                    "translate_query",
+                    {"question": workflow.question, "entity_type": entity_type},
+                )
+                english_query = str(
+                    (response.get("english_query") if isinstance(response, Mapping) else "") or ""
+                ).strip()
+            if not english_query:
+                raise ValueError("translate_query response must contain english_query")
+            model_steps["translate"] = {
+                "status": "completed",
+                "original_question": workflow.question,
+                "translated_query": english_query,
+            }
+            return WorkflowSpec(
+                workflow=workflow.workflow,
+                question=english_query,
+                steps=workflow.steps,
+                search=workflow.search,
+                outputs=workflow.outputs,
+                verification=workflow.verification,
+                screening=workflow.screening,
+                citation_graph=workflow.citation_graph,
+                privacy=workflow.privacy,
+            )
+        except Exception as exc:
+            model_steps["translate"] = {"status": "skipped", "reason": _safe_error(exc)}
+            errors.append({"step": "translate", "error": _safe_error(exc)})
+            return workflow
+
     def _run_search(self, workflow: WorkflowSpec) -> Any:
         if self.search_fn is not None:
             return _resolve(self.search_fn(workflow))
@@ -306,18 +372,19 @@ class WorkflowRunner:
     def _verify_records(
         self, records: Sequence[Mapping[str, Any]], errors: list[dict[str, str]]
     ) -> list[dict[str, Any]]:
-        output: list[dict[str, Any]] = []
-        for record in records:
+        def _verify_single(
+            record: Mapping[str, Any],
+        ) -> tuple[dict[str, Any], dict[str, str] | None]:
             identifier, id_type = _record_identifier(record)
             if not identifier:
-                output.append(
+                return (
                     {
                         "record_id": record.get("record_id"),
                         "status": "manual_needed",
                         "method": "workflow_missing_identifier",
-                    }
+                    },
+                    None,
                 )
-                continue
             try:
                 actual = _resolve(self.lookup_fn(identifier, id_type))
                 expected = _verification_expected(record)
@@ -330,23 +397,34 @@ class WorkflowRunner:
                 checked["lookup_id"] = identifier
                 checked["lookup_id_type"] = id_type
                 checked["record_id"] = record.get("record_id")
-                output.append(checked)
+                return checked, None
             except Exception as exc:
                 if isinstance(exc, DataSourceError) and re.search(
                     r"\bnot found\b|\bHTTP 404\b", str(exc), re.IGNORECASE
                 ):
                     checked = verify_record(_verification_expected(record), None)
                     checked["record_id"] = record.get("record_id")
-                    output.append(checked)
-                    continue
-                errors.append({"step": "verify", "error": _safe_error(exc)})
-                output.append(
+                    return checked, None
+                return (
                     {
                         "record_id": record.get("record_id"),
                         "status": "manual_needed",
                         "method": "workflow_lookup_error",
-                    }
+                    },
+                    {"step": "verify", "error": _safe_error(exc)},
                 )
+
+        if len(records) <= 1:
+            pairs = [_verify_single(record) for record in records]
+        else:
+            with ThreadPoolExecutor(max_workers=min(4, len(records))) as pool:
+                pairs = list(pool.map(_verify_single, records))
+
+        output: list[dict[str, Any]] = []
+        for checked, err in pairs:
+            if err is not None:
+                errors.append(err)
+            output.append(checked)
         return output
 
     def _expand_citation_graphs(
@@ -411,53 +489,60 @@ class WorkflowRunner:
         if self.provider is None:
             model_steps["screen"] = {"status": "skipped", "reason": "provider_not_configured"}
             return pending
-        payload = {
-            "question": workflow.question,
-            "records": [
-                _model_record(
-                    record,
-                    allow_full_text=bool(workflow.privacy.get("allow_full_text", False)),
-                )
-                for record in records
-            ],
-            "rules": _safe_payload(workflow.screening),
-        }
-        try:
-            response = self.provider.generate_json(
-                "screen",
-                payload,
-                allow_full_text=bool(workflow.privacy.get("allow_full_text", False)),
-            )
-            decisions = response.get("decisions") if isinstance(response, Mapping) else None
-            if not isinstance(decisions, list):
-                raise ValueError("screen response must contain a decisions list")
-            normalized = {
-                str(item.get("record_id")): {
-                    "record_id": item.get("record_id"),
-                    "decision": str(item.get("decision") or "pending_manual"),
-                    "reason": str(item.get("reason") or ""),
-                }
-                for item in decisions
-                if isinstance(item, Mapping) and item.get("record_id")
+        allow_full_text = bool(workflow.privacy.get("allow_full_text", False))
+        batch_size = max(1, int(workflow.screening.get("batch_size", 15) or 15))
+        rules = _safe_payload(workflow.screening)
+        normalized: dict[str, dict[str, Any]] = {}
+        batch_errors: list[str] = []
+
+        for start in range(0, max(1, len(records)), batch_size):
+            chunk = records[start : start + batch_size]
+            payload = {
+                "question": workflow.question,
+                "records": [
+                    _model_record(record, allow_full_text=allow_full_text)
+                    for record in chunk
+                ],
+                "rules": rules,
             }
-            allowed = {"include", "exclude", "pending_manual"}
-            return [
-                normalized.get(str(item["record_id"]), item)
-                if str(
-                    normalized.get(str(item["record_id"]), {}).get(
-                        "decision", "pending_manual"
-                    )
+            try:
+                response = self.provider.generate_json(
+                    "screen",
+                    payload,
+                    allow_full_text=allow_full_text,
                 )
-                in allowed
-                else item
-                for item in pending
-            ]
-        except Exception as exc:
-            model_steps["screen"] = {"status": "skipped", "reason": _safe_error(exc)}
-            errors.append({"step": "screen", "error": _safe_error(exc)})
-            return pending
-        finally:
-            model_steps.setdefault("screen", {"status": "completed"})
+                decisions = response.get("decisions") if isinstance(response, Mapping) else None
+                if not isinstance(decisions, list):
+                    raise ValueError("screen response must contain a decisions list")
+                for item in decisions:
+                    if isinstance(item, Mapping) and item.get("record_id"):
+                        normalized[str(item.get("record_id"))] = {
+                            "record_id": item.get("record_id"),
+                            "decision": str(item.get("decision") or "pending_manual"),
+                            "reason": str(item.get("reason") or ""),
+                        }
+            except Exception as exc:
+                safe = _safe_error(exc)
+                batch_errors.append(safe)
+                errors.append({"step": "screen", "error": safe})
+
+        if batch_errors:
+            model_steps["screen"] = {"status": "skipped", "reason": batch_errors[0]}
+        else:
+            model_steps["screen"] = {"status": "completed"}
+
+        allowed = {"include", "exclude", "pending_manual"}
+        return [
+            normalized.get(str(item["record_id"]), item)
+            if str(
+                normalized.get(str(item["record_id"]), {}).get(
+                    "decision", "pending_manual"
+                )
+            )
+            in allowed
+            else item
+            for item in pending
+        ]
 
     @staticmethod
     def _write_json(destination: Path, name: str, value: Any) -> None:

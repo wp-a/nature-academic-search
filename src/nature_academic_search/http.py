@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Mapping
 from typing import Any
 
 import requests
 
+from . import __version__
 from .errors import DataSourceError
 
 RETRYABLE_STATUSES = {429, 502, 503, 504}
@@ -19,6 +21,19 @@ RESPONSE_METADATA_HEADERS = (
     "retry-after",
 )
 MAX_RETRY_AFTER_SECONDS = 30.0
+DEFAULT_USER_AGENT = (
+    f"nature-academic-search/{__version__} "
+    "(+https://github.com/wp-a/nature-academic-search)"
+)
+_SESSION_LOCAL = threading.local()
+
+
+def _thread_session() -> requests.Session:
+    session = getattr(_SESSION_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        _SESSION_LOCAL.session = session
+    return session
 
 
 def request_json(
@@ -31,9 +46,12 @@ def request_json(
     timeout: int | float = 30,
     max_retries: int = 2,
 ) -> tuple[Any, dict[str, str]]:
-    """Request JSON with bounded retries and credential-safe errors."""
-    session = requests.Session()
+    """Request JSON with connection pooling, bounded retries, and credential-safe errors."""
+    session = _thread_session()
     safe_url = url.split("?", 1)[0]
+    merged_headers = dict(headers or {})
+    if not any(key.casefold() == "user-agent" for key in merged_headers):
+        merged_headers["User-Agent"] = DEFAULT_USER_AGENT
 
     for attempt in range(max_retries + 1):
         try:
@@ -41,7 +59,7 @@ def request_json(
                 method,
                 url,
                 params=dict(params or {}),
-                headers=dict(headers or {}),
+                headers=merged_headers,
                 timeout=timeout,
             )
         except requests.Timeout:

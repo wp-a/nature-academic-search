@@ -1,14 +1,19 @@
 """CrossRef data source for academic search."""
 
+import html
+import re
+import time
 from datetime import date
 from urllib.parse import quote
 
 import requests
 
+from .. import __version__
 from ..config import get_config
 from ..errors import DataSourceError
 
 CROSSREF_API = "https://api.crossref.org"
+_RETRYABLE_STATUSES = {429, 502, 503, 504}
 
 
 class CrossRefSource:
@@ -19,9 +24,14 @@ class CrossRefSource:
 
     def __init__(self):
         config = get_config()
-        mailto = config.crossref_mailto or "user@example.com"
+        mailto = config.crossref_mailto
+        ua = (
+            f"nature-academic-search/{__version__} "
+            "(+https://github.com/wp-a/nature-academic-search"
+        )
+        ua += f"; mailto:{mailto})" if mailto else ")"
         self._headers = {
-            "User-Agent": f"ClaudeCode-MCP-Crossref/1.0 (mailto:{mailto})",
+            "User-Agent": ua,
         }
         self._timeout = config.crossref_timeout
 
@@ -98,14 +108,11 @@ class CrossRefSource:
             **self._headers,
             "Accept": f"text/x-bibliography; style={style}",
         }
-        try:
-            resp = requests.get(url, headers=headers, timeout=self._timeout)
-        except requests.RequestException as exc:
-            raise DataSourceError(
-                self.SOURCE_NAME,
-                f"Network error fetching citation for {doi}: {exc}",
-                original_error=exc,
-            ) from exc
+        resp = self._get_with_retry(
+            url,
+            headers=headers,
+            error_prefix=f"Network error fetching citation for {doi}",
+        )
 
         if resp.status_code == 404:
             return f"Citation not available for DOI: {doi}"
@@ -158,12 +165,15 @@ class CrossRefSource:
     # ------------------------------------------------------------------
 
     def _request(self, path: str, params: dict | None = None) -> dict:
-        """Issue GET to CrossRef API and return the ``message`` payload."""
+        """Issue GET to CrossRef API with bounded retry and return ``message``."""
         url = f"{CROSSREF_API}{path}"
+        resp = self._get_with_retry(
+            url,
+            params=params,
+            headers=self._headers,
+            error_prefix=f"Network error calling {url}",
+        )
         try:
-            resp = requests.get(
-                url, params=params, headers=self._headers, timeout=self._timeout
-            )
             resp.raise_for_status()
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else "?"
@@ -172,14 +182,43 @@ class CrossRefSource:
                 f"HTTP {status} from {url}",
                 original_error=exc,
             ) from exc
-        except requests.RequestException as exc:
-            raise DataSourceError(
-                self.SOURCE_NAME,
-                f"Network error calling {url}: {exc}",
-                original_error=exc,
-            ) from exc
 
         return resp.json().get("message", {})
+
+    def _get_with_retry(
+        self,
+        url: str,
+        *,
+        params: dict | None = None,
+        headers: dict | None = None,
+        error_prefix: str,
+        max_retries: int = 2,
+    ) -> requests.Response:
+        for attempt in range(max_retries + 1):
+            try:
+                resp = requests.get(
+                    url, params=params, headers=headers, timeout=self._timeout
+                )
+            except requests.Timeout as exc:
+                if attempt < max_retries:
+                    time.sleep(min(float(2**attempt), 10.0))
+                    continue
+                raise DataSourceError(
+                    self.SOURCE_NAME,
+                    f"{error_prefix}: {exc}",
+                    original_error=exc,
+                ) from exc
+            except requests.RequestException as exc:
+                raise DataSourceError(
+                    self.SOURCE_NAME,
+                    f"{error_prefix}: {exc}",
+                    original_error=exc,
+                ) from exc
+            if resp.status_code in _RETRYABLE_STATUSES and attempt < max_retries:
+                time.sleep(min(float(2**attempt), 10.0))
+                continue
+            return resp
+        raise AssertionError("CrossRef retry loop exited unexpectedly")
 
     # ------------------------------------------------------------------
     # Normalization
@@ -228,11 +267,11 @@ class CrossRefSource:
             item, ("published-print", "published-online", "created")
         ) or publication_date
         record = {
-            "title": (item.get("title") or [""])[0],
+            "title": _clean_markup((item.get("title") or [""])[0]),
             "authors": self._extract_authors(item.get("author", []), limit=5),
             "year": int(citation_date[:4]) if citation_date else None,
             "doi": item.get("DOI"),
-            "journal": (item.get("container-title") or [""])[0],
+            "journal": _clean_markup((item.get("container-title") or [""])[0]),
             "language": item.get("language") or "",
             "document_type": item.get("type") or "",
             "source": self.SOURCE_NAME,
@@ -247,7 +286,7 @@ class CrossRefSource:
         base = self._normalize_search_item(item)
         base.update({
             "authors": self._extract_authors(item.get("author", [])),
-            "abstract": item.get("abstract", ""),
+            "abstract": _clean_markup(item.get("abstract", ""), strip_heading=True),
             "volume": item.get("volume", ""),
             "issue": item.get("issue", ""),
             "pages": item.get("page", ""),
@@ -257,6 +296,29 @@ class CrossRefSource:
             "url": item.get("URL"),
         })
         return base
+
+
+def _clean_markup(value: object, *, strip_heading: bool = False) -> str:
+    """Strip JATS/HTML tags and decode entities returned by Crossref."""
+    text = str(value or "")
+    if not text:
+        return ""
+    if strip_heading:
+        text = re.sub(
+            r"^\s*<(?:jats:)?title[^>]*>\s*abstract\s*:?\s*</(?:jats:)?title>\s*",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
+    # Remove inline formatting tags without introducing spaces inside words
+    text = re.sub(
+        r"</?(?:i|b|u|em|strong|sub|sup|scp|jats:(?:italic|bold|underline|scp|sub|sup))\b[^>]*>",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r"<[^>]+>", " ", text)
+    return " ".join(html.unescape(text).split())
 
 
 def _normalize_doi(value: str) -> str:

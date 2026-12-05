@@ -3,14 +3,18 @@
 import os
 from pathlib import Path
 
-import toml
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10
+    import tomli as tomllib
 
 
 class Config:
     def __init__(self, config_path: str | Path | None = None):
         if config_path is None:
             config_path = Path(__file__).parent.parent / "config.toml"
-        self._config = toml.load(config_path)
+        with Path(config_path).open("rb") as handle:
+            self._config = tomllib.load(handle)
 
     @property
     def pubmed_email(self) -> str:

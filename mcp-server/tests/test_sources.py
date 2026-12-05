@@ -172,7 +172,7 @@ class TestCrossRefSearch:
 
         assert detail["title"] == "A Great Paper"
         assert detail["doi"] == "10.1038/nature12373"
-        assert detail["abstract"] == "<p>We discovered something.</p>"
+        assert detail["abstract"] == "We discovered something."
         assert detail["volume"] == "615"
         assert detail["type"] == "journal-article"
         assert detail["source"] == "crossref"

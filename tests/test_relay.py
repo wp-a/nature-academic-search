@@ -51,3 +51,39 @@ def test_relay_unavailable_never_exposes_api_key() -> None:
             relay.generate_json("plan", {"question": "q"})
 
     assert "secret-token" not in str(error.value)
+
+
+def test_relay_strips_markdown_json_fences_and_translates_cjk_query() -> None:
+    fenced_payload = {
+        "choices": [
+            {
+                "message": {
+                    "content": (
+                        "```json\n"
+                        '{"english_query": "generative AI medical education", '
+                        '"keywords": ["generative AI", "medical education"], '
+                        '"mesh_terms": ["Education, Medical"]}\n'
+                        "```"
+                    )
+                }
+            }
+        ]
+    }
+    with patch(
+        "nature_academic_search.relay.requests.post",
+        return_value=response(fenced_payload),
+    ) as post:
+        relay = OpenAICompatibleRelay(
+            base_url="https://api.wpironman.top/v1",
+            api_key="secret-token",
+            model="model-a",
+            protocol="chat_completions",
+        )
+        translated = relay.translate_search_query("生成式 AI 在医学教育中的应用与风险")
+
+    assert post.call_count == 1
+    assert translated == {
+        "english_query": "generative AI medical education",
+        "keywords": ["generative AI", "medical education"],
+        "mesh_terms": ["Education, Medical"],
+    }

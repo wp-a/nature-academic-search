@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -72,7 +73,7 @@ class OpenAICompatibleRelay:
                 prompt += "\nYour previous response was invalid. Return JSON only."
             body = self._request_body(prompt)
             response = self._post(body)
-            text = _extract_text(response)
+            text = _strip_json_fences(_extract_text(response))
             try:
                 parsed = json.loads(text)
             except (TypeError, json.JSONDecodeError) as exc:
@@ -85,6 +86,47 @@ class OpenAICompatibleRelay:
                 raise RelayUnavailable("Relay returned a JSON value, not an object")
             return parsed
         raise RelayUnavailable("Relay returned malformed JSON")
+
+    def translate_search_query(
+        self,
+        question: str,
+        *,
+        entity_type: str = "publication",
+    ) -> dict[str, Any]:
+        """Rewrite a Chinese or natural-language question into an English search query."""
+        cleaned = question.strip()
+        if not cleaned:
+            raise ValueError("question must not be empty")
+        result = self.generate_json(
+            "translate_query",
+            {
+                "question": cleaned,
+                "entity_type": entity_type,
+                "schema": {
+                    "english_query": "concise English keyword search query without field tags",
+                    "keywords": ["key English academic terms"],
+                    "mesh_terms": ["candidate MeSH descriptors if biomedical, else empty"],
+                },
+            },
+        )
+        english_query = str(result.get("english_query") or "").strip()
+        if not english_query:
+            raise RelayUnavailable("Relay did not return a usable english_query")
+        keywords = [
+            str(item).strip()
+            for item in (result.get("keywords") or [])
+            if str(item).strip()
+        ]
+        mesh_terms = [
+            str(item).strip()
+            for item in (result.get("mesh_terms") or [])
+            if str(item).strip()
+        ]
+        return {
+            "english_query": english_query,
+            "keywords": keywords,
+            "mesh_terms": mesh_terms,
+        }
 
     def _request_body(self, prompt: str) -> dict[str, Any]:
         if self.protocol == "chat_completions":
@@ -144,6 +186,22 @@ def _extract_text(response: Any) -> str:
                         if isinstance(block, dict) and isinstance(block.get("text"), str):
                             return block["text"]
     raise RelayUnavailable("Relay response did not contain text")
+
+
+def _strip_json_fences(text: str) -> str:
+    """Unwrap Markdown ```json ... ``` fences that some OpenAI-compatible models emit."""
+    stripped = text.strip()
+    fence_match = re.search(
+        r"```(?:json)?\s*(\{.*?\})\s*```",
+        stripped,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if fence_match:
+        return fence_match.group(1).strip()
+    if stripped.startswith("```"):
+        stripped = re.sub(r"^```(?:json)?\s*", "", stripped, flags=re.IGNORECASE)
+        stripped = re.sub(r"\s*```$", "", stripped)
+    return stripped.strip()
 
 
 def _sanitize_payload(value: Any, *, allow_full_text: bool, key: str = "") -> Any:

@@ -64,3 +64,19 @@ def test_crossref_keeps_print_year_and_search_publication_date() -> None:
 
     assert record["year"] == 2024
     assert record["publication_date"] == "2023-11-30"
+
+
+def test_crossref_strips_jats_and_html_markup_from_title_and_abstract() -> None:
+    item = {
+        "title": ["<i>In vivo</i> CRISPR &amp; <scp>Cas9</scp> editing"],
+        "abstract": (
+            "<jats:title>Abstract</jats:title>"
+            "<jats:p>We evaluate <jats:italic>in vivo</jats:italic> delivery &amp; safety.</jats:p>"
+        ),
+        "DOI": "10.1000/jats-example",
+    }
+
+    detail = CrossRefSource()._normalize_detail_item(item)
+
+    assert detail["title"] == "In vivo CRISPR & Cas9 editing"
+    assert detail["abstract"] == "We evaluate in vivo delivery & safety."

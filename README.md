@@ -4,7 +4,9 @@
 
 [![CI](https://github.com/wp-a/nature-academic-search/actions/workflows/ci.yml/badge.svg)](https://github.com/wp-a/nature-academic-search/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/nature-academic-search.svg)](https://pypi.org/project/nature-academic-search/) [![License](https://img.shields.io/github/license/wp-a/nature-academic-search.svg)](LICENSE)
 
-[快速开始](#快速开始) · [实测案例](#实测案例) · [终端与批量任务](#终端与批量任务) · [文档](#文档)
+[快速开始](#快速开始) · [实测案例](#实测案例) · [终端与批量任务](#终端与批量任务) · [可选模型中转](#可选模型入口wpironman-ai-中转) · [文档](#文档)
+
+> **配套模型入口（可选）：[WPIRONMAN AI 中转](https://api.wpironman.top)** — 为 Codex、Claude Code 及本项目批量初筛工作流提供统一的 OpenAI-compatible 模型网关（配套在线工作台 [WPIRONMAN Chat](https://chat.wpironman.top)）。纯可选模型层，不是论文来源，基础学术检索与引用核验无需配置。
 
 ## 快速开始
 
@@ -44,6 +46,12 @@ DOI: 10.1038/nature14539
 ```
 
 这是 0.3.1 的输出节选。看到客户端调用工具并返回字段状态，即可确认核验已跑通。核验范围是书目元数据，引用研究结论时还需阅读原文。 [完整案例和历史截图](docs/examples/citation-verification.md)
+
+> [!TIP]
+> **推广 · WPIRONMAN AI 中转控制台**
+>
+> 需要为 Codex / Claude Code 配置稳定模型入口，或统一管理多模型渠道、API Key 与调用额度？
+> [进入 WPIRONMAN AI 中转控制台 →](https://api.wpironman.top) · [打开 WPIRONMAN Chat 工作台 →](https://chat.wpironman.top)（学术源检索与核验本身不依赖中转）
 
 ## 实测案例
 
@@ -148,7 +156,23 @@ nature-academic-search verify 10.1038/nature14539 \
   --expected-authors "Smith" --expected-year 2024 --expected-journal "Nature"
 ```
 
-批量任务可先保存检索计划，再运行检索、核验和 RIS 导出。流程保存来源状态及未导出的核验记录。如需模型辅助摘要初筛，可单独配置模型入口。 [CLI 与 MCP 用法](docs/usage.md) · [YAML 工作流与筛选](references/search-workflows.md#23-声明式科研工作流)
+批量任务可先保存检索计划，再运行检索、核验和 RIS 导出。流程保存来源状态及未导出的核验记录。 [CLI 与 MCP 用法](docs/usage.md) · [YAML 工作流与筛选](references/search-workflows.md#23-声明式科研工作流)
+
+### 可选模型入口：WPIRONMAN AI 中转
+
+若希望**直接用中文研究问题运行终端检索/YAML 工作流**（自动改写为英文检索式），或在工作流中启用 `screen`（摘要级分批初筛），可配置 OpenAI-compatible 模型入口 **[WPIRONMAN AI 中转](https://api.wpironman.top)**：
+
+```bash
+export ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1
+export ACADEMIC_SEARCH_LLM_API_KEY=your-relay-key
+export ACADEMIC_SEARCH_LLM_MODEL=your-model
+export ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http
+
+# 直接用中文问题改写英文检索式并跨库搜索
+nature-academic-search search "生成式 AI 在医学教育中的应用与风险" --translate --rows 5
+```
+
+`responses_http` 走普通 HTTP（无需 WebSocket），也支持 `chat_completions`。默认仅发送标题、摘要与标识符；未配置或网关跳过时不影响学术数据库检索与核验。中转仅提供可选模型调用，不是论文来源，也不替代 CrossRef、PubMed、OpenAlex 等数据库做引用真伪判定。
 
 ## 文档
 

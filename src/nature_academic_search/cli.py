@@ -45,6 +45,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--enrich",
         help="Comma-separated enrichers, currently semantic_scholar",
     )
+    search_parser.add_argument(
+        "--translate",
+        action="store_true",
+        help=(
+            "Rewrite Chinese or natural-language questions into English academic queries "
+            "via the configured OpenAI-compatible relay (e.g. https://api.wpironman.top/v1)"
+        ),
+    )
     verify_parser = subparsers.add_parser(
         "verify",
         help="Resolve an identifier and compare expected metadata",
@@ -115,16 +123,57 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "search":
         from .server import search_papers
 
-        return _print_json(
-            search_papers(
-                args.query,
-                sources=_csv(args.sources),
-                rows=args.rows,
-                entity_type=args.entity_type,
-                enrich=_csv(args.enrich),
-                ranking=args.ranking,
-            )
+        effective_query = args.query
+        translation_meta: dict[str, Any] | None = None
+        if args.translate:
+            from .relay import OpenAICompatibleRelay
+
+            relay = OpenAICompatibleRelay.from_env()
+            if relay is None:
+                return _print_json(
+                    json.dumps(
+                        {
+                            "error": (
+                                "LLM relay is not configured for --translate. "
+                                "Set ACADEMIC_SEARCH_LLM_API_KEY and ACADEMIC_SEARCH_LLM_MODEL "
+                                "(default gateway: https://api.wpironman.top/v1)."
+                            )
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            try:
+                translated = relay.translate_search_query(
+                    args.query, entity_type=args.entity_type
+                )
+            except Exception as exc:
+                return _print_json(
+                    json.dumps({"error": str(exc)}, ensure_ascii=False, indent=2)
+                )
+            effective_query = translated["english_query"]
+            translation_meta = {
+                "original_query": args.query,
+                **translated,
+            }
+
+        raw_payload = search_papers(
+            effective_query,
+            sources=_csv(args.sources),
+            rows=args.rows,
+            entity_type=args.entity_type,
+            enrich=_csv(args.enrich),
+            ranking=args.ranking,
         )
+        if translation_meta is not None:
+            try:
+                parsed_payload = json.loads(raw_payload)
+                if isinstance(parsed_payload, dict) and not parsed_payload.get("error"):
+                    parsed_payload["query_translation"] = translation_meta
+                    raw_payload = json.dumps(parsed_payload, ensure_ascii=False, indent=2)
+            except json.JSONDecodeError:
+                pass
+        return _print_json(raw_payload)
     if args.command == "verify":
         from .server import get_paper_by_id
 

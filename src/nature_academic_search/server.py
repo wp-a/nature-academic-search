@@ -75,9 +75,13 @@ def detect_id_type(id: str) -> str:
         id = id[5:].strip()
     if re.match(r"^\d{7,8}$", id):
         return "pmid"
-    id = re.sub(r"^https?://arxiv\.org/(?:abs|pdf)/", "", id, flags=re.IGNORECASE)
+    id = re.sub(r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", "", id, flags=re.IGNORECASE)
     id = id.removesuffix(".pdf")
-    if re.match(r"^\d{4}\.\d{4,5}(v\d+)?$", id):
+    if re.match(
+        r"^(?:\d{4}\.\d{4,5}|[a-z]+(?:-[a-z]+)?(?:\.[a-z-]+)?/\d{7})(?:v\d+)?$",
+        id,
+        flags=re.IGNORECASE,
+    ):
         return "arxiv"
     raise ValueError(f"Cannot detect ID type for: {id}")
 

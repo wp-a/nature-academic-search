@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import threading
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from typing import Any
 
 import requests
 
+from .. import __version__
 from ..config import get_config
 from ..errors import DataSourceError
 from ..logging import setup_logging
@@ -16,30 +19,42 @@ logger = setup_logging()
 
 BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 SOURCE_NAME = "pubmed"
+_RETRYABLE_STATUSES = {429, 502, 503, 504}
+_USER_AGENT = (
+    f"nature-academic-search/{__version__} "
+    "(+https://github.com/wp-a/nature-academic-search)"
+)
 
 # Rate limit: 3 req/s without key, 10 req/s with key
 _REQ_INTERVAL_WITH_KEY = 0.11
 _REQ_INTERVAL_WITHOUT_KEY = 0.35
 
 _last_request_ts: float = 0.0
+_THROTTLE_LOCK = threading.Lock()
 
 
 def _throttle(api_key: str) -> None:
-    """Enforce NCBI rate limits."""
+    """Enforce NCBI rate limits safely across concurrent worker threads."""
     global _last_request_ts
     interval = _REQ_INTERVAL_WITH_KEY if api_key else _REQ_INTERVAL_WITHOUT_KEY
-    elapsed = time.monotonic() - _last_request_ts
-    if elapsed < interval:
-        time.sleep(interval - elapsed)
-    _last_request_ts = time.monotonic()
+    with _THROTTLE_LOCK:
+        now = time.monotonic()
+        elapsed = now - _last_request_ts
+        wait = interval - elapsed if elapsed < interval else 0.0
+        _last_request_ts = now + wait
+    if wait > 0:
+        time.sleep(wait)
 
 
-def _get(endpoint: str, params: dict[str, Any], timeout: int = 30) -> requests.Response:
-    """Send GET request to NCBI E-utilities with throttling and error handling."""
+def _get(
+    endpoint: str,
+    params: dict[str, Any],
+    timeout: int = 30,
+    max_retries: int = 2,
+) -> requests.Response:
+    """Send GET request to NCBI E-utilities with throttling, retries, and error handling."""
     cfg = get_config()
     api_key = cfg.pubmed_api_key
-
-    _throttle(api_key)
 
     merged = dict(params)
     if cfg.pubmed_email:
@@ -48,20 +63,33 @@ def _get(endpoint: str, params: dict[str, Any], timeout: int = 30) -> requests.R
         merged["api_key"] = api_key
 
     url = BASE_URL + endpoint
-    try:
-        resp = requests.get(url, params=merged, timeout=timeout)
-        resp.raise_for_status()
-    except requests.Timeout as exc:
-        raise DataSourceError(SOURCE_NAME, f"Request timed out: {url}", exc) from exc
-    except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "?"
-        raise DataSourceError(
-            SOURCE_NAME, f"HTTP {status} from {url}", exc
-        ) from exc
-    except requests.RequestException as exc:
-        raise DataSourceError(SOURCE_NAME, f"Request failed: {url}", exc) from exc
+    headers = {"User-Agent": _USER_AGENT}
+    for attempt in range(max_retries + 1):
+        _throttle(api_key)
+        try:
+            resp = requests.get(url, params=merged, headers=headers, timeout=timeout)
+            if resp.status_code in _RETRYABLE_STATUSES and attempt < max_retries:
+                time.sleep(min(float(2**attempt), 10.0))
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.Timeout as exc:
+            if attempt < max_retries:
+                time.sleep(min(float(2**attempt), 10.0))
+                continue
+            raise DataSourceError(SOURCE_NAME, f"Request timed out: {url}", exc) from exc
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else "?"
+            raise DataSourceError(
+                SOURCE_NAME, f"HTTP {status} from {url}", exc
+            ) from exc
+        except requests.RequestException as exc:
+            if attempt < max_retries:
+                time.sleep(min(float(2**attempt), 10.0))
+                continue
+            raise DataSourceError(SOURCE_NAME, f"Request failed: {url}", exc) from exc
 
-    return resp
+    raise AssertionError("PubMed retry loop exited unexpectedly")
 
 
 def _parse_article(article: ET.Element) -> dict[str, Any]:
@@ -314,10 +342,50 @@ class PubMedSource:
 
         return _parse_article(article)
 
+    def get_by_pmids(self, pmids: Sequence[str]) -> list[dict[str, Any]]:
+        """Batch-fetch multiple articles by PMID in a single EFetch request."""
+        clean_ids = [
+            str(pmid).strip()
+            for pmid in pmids
+            if str(pmid).strip().isdigit()
+        ]
+        if not clean_ids:
+            return []
+
+        cfg = get_config()
+        if not cfg.pubmed_email:
+            raise DataSourceError(
+                SOURCE_NAME,
+                "PubMed email not configured. Set PUBMED_EMAIL or "
+                "[pubmed].email in config.toml",
+            )
+
+        unique_ids = list(dict.fromkeys(clean_ids))
+        resp = _get(
+            "efetch.fcgi",
+            {
+                "db": "pubmed",
+                "id": ",".join(unique_ids),
+                "retmode": "xml",
+                "rettype": "abstract",
+            },
+        )
+        root = ET.fromstring(resp.content)
+        by_pmid: dict[str, dict[str, Any]] = {}
+        for article in root.findall("PubmedArticle"):
+            try:
+                parsed = _parse_article(article)
+            except DataSourceError as exc:
+                logger.warning("Failed to parse batch article: %s", exc)
+                continue
+            if parsed.get("pmid"):
+                by_pmid[str(parsed["pmid"])] = parsed
+        return [by_pmid[pid] for pid in unique_ids if pid in by_pmid]
+
     def get_citation_relations(
         self, identifier: str, relation: str = "both", rows: int = 20
     ) -> dict[str, list[dict[str, Any]]]:
-        """Resolve PubMed references and citing articles through ELink."""
+        """Resolve PubMed references and citing articles through ELink + batched EFetch."""
         pmid = str(identifier or "").strip()
         if pmid.upper().startswith("PMID:"):
             pmid = pmid[5:].strip()
@@ -328,6 +396,10 @@ class PubMedSource:
             "references": "pubmed_pubmed_refs",
             "cited_by": "pubmed_pubmed_citedin",
         }
+        custom_single_lookup = (
+            "get_by_pmid" in self.__dict__
+            or type(self).get_by_pmid is not PubMedSource.get_by_pmid
+        )
         for edge_relation, linkname in links.items():
             if relation not in {edge_relation, "both"}:
                 continue
@@ -346,13 +418,19 @@ class PubMedSource:
             except ValueError as exc:
                 raise DataSourceError(SOURCE_NAME, "Malformed ELink response", exc) from exc
             ids = _extract_elink_ids(payload, linkname)[: max(1, min(rows, 100))]
-            records: list[dict[str, Any]] = []
-            for linked_id in ids:
+            if custom_single_lookup:
+                records: list[dict[str, Any]] = []
+                for linked_id in ids:
+                    try:
+                        records.append(self.get_by_pmid(linked_id))
+                    except DataSourceError:
+                        continue
+                result[edge_relation] = records
+            else:
                 try:
-                    records.append(self.get_by_pmid(linked_id))
+                    result[edge_relation] = self.get_by_pmids(ids)
                 except DataSourceError:
-                    continue
-            result[edge_relation] = records
+                    result[edge_relation] = []
         return result
 
     def lookup_mesh(self, term: str) -> dict[str, Any]:

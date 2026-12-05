@@ -3,7 +3,7 @@
 Use the installed package for deterministic batch export:
 
 ```bash
-nature-academic-search citation --input refs.txt --format ris --output references/
+nature-academic-search citation --input refs.txt --format ris --output citations/
 ```
 
 Input lines may use:

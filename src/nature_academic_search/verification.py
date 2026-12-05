@@ -108,27 +108,126 @@ def _values_match(field: str, expected: Any, actual: Any) -> bool:
 
 
 def _authors_match(expected: Any, actual: Any) -> bool:
-    expected_names = _author_names(expected)
-    actual_names = _author_names(actual)
-    if not expected_names or not actual_names or len(expected_names) > len(actual_names):
+    expected_items = _raw_author_items(expected)
+    actual_items = _raw_author_items(actual)
+    if not expected_items or not actual_items or len(expected_items) > len(actual_items):
         return False
-    return expected_names == actual_names[: len(expected_names)]
+    return all(
+        _single_author_matches(exp_item, act_item)
+        for exp_item, act_item in zip(expected_items, actual_items[: len(expected_items)])
+    )
 
 
-def _author_names(value: Any) -> list[str]:
+def _raw_author_items(value: Any) -> list[Any]:
     values = (
-        value
+        list(value)
         if isinstance(value, Sequence) and not isinstance(value, (str, bytes))
         else [value]
     )
-    names: list[str] = []
+    cleaned: list[Any] = []
     for item in values:
-        if isinstance(item, Mapping):
-            item = item.get("name") or item.get("full_name") or item.get("family") or ""
-        normalized = _normalize_text(item)
-        if normalized:
-            names.append(normalized)
-    return names
+        if isinstance(item, str):
+            stripped = re.sub(r"(?:,?\s+|^)et\s+al\.?$", "", item.strip(), flags=re.IGNORECASE)
+            if not _author_tokens(stripped):
+                continue
+            cleaned.append(stripped)
+        elif isinstance(item, Mapping):
+            if any(item.get(k) for k in ("name", "full_name", "family", "given")):
+                cleaned.append(item)
+        elif _author_tokens(item):
+            cleaned.append(item)
+    return cleaned
+
+
+def _single_author_matches(expected: Any, actual: Any) -> bool:
+    exp_comma, exp_tokens = _extract_author_parts(expected)
+    act_comma, act_tokens = _extract_author_parts(actual)
+    if not exp_tokens or not act_tokens:
+        return False
+    if exp_tokens == act_tokens:
+        return True
+
+    # Surname-only expectation (e.g. "LeCun" from "LeCun et al.") matches full surname.
+    if len(exp_tokens) == 1 and exp_comma is None:
+        surname_token = exp_tokens[0]
+        if len(surname_token) < 2:
+            return False
+        if act_comma is not None:
+            return surname_token == " ".join(act_comma[0]) or surname_token in act_comma[0]
+        candidates = {act_tokens[-1]}
+        if len(act_tokens[-1]) == 1 or len(act_tokens) >= 2:
+            candidates.add(act_tokens[0])
+        return surname_token in candidates
+
+    exp_forms = _candidate_name_forms(exp_comma, exp_tokens, allow_reversed=True)
+    act_forms = _candidate_name_forms(act_comma, act_tokens, allow_reversed=True)
+    for idx_e, (exp_family, exp_given) in enumerate(exp_forms):
+        for idx_a, (act_family, act_given) in enumerate(act_forms):
+            # Prevent reversing BOTH un-comma'd strings simultaneously
+            # (e.g. "Yann S." vs "Yann Sullivan" treating "Yann" as family).
+            if idx_e > 0 and idx_a > 0:
+                continue
+            if exp_family == act_family and _given_tokens_match(exp_given, act_given):
+                return True
+    return False
+
+
+def _extract_author_parts(
+    item: Any,
+) -> tuple[tuple[list[str], list[str]] | None, list[str]]:
+    if isinstance(item, Mapping):
+        family = _author_tokens(item.get("family") or "")
+        given = _author_tokens(item.get("given") or "")
+        if family:
+            return (family, given), [*given, *family]
+        raw = str(item.get("name") or item.get("full_name") or "")
+    else:
+        raw = str(item or "")
+    if "," in raw:
+        family_part, given_part = raw.split(",", 1)
+        family = _author_tokens(family_part)
+        given = _author_tokens(given_part)
+        if family:
+            return (family, given), [*given, *family]
+    return None, _author_tokens(raw)
+
+
+def _candidate_name_forms(
+    comma_parts: tuple[list[str], list[str]] | None,
+    tokens: list[str],
+    *,
+    allow_reversed: bool,
+) -> list[tuple[str, list[str]]]:
+    if comma_parts is not None:
+        family, given = comma_parts
+        return [(" ".join(family), given)]
+    if len(tokens) == 1:
+        return [(tokens[0], [])]
+    forms: list[tuple[str, list[str]]] = [(tokens[-1], tokens[:-1])]
+    if allow_reversed:
+        forms.append((tokens[0], tokens[1:]))
+    return forms
+
+
+def _given_tokens_match(expected_given: list[str], actual_given: list[str]) -> bool:
+    if not expected_given or not actual_given:
+        return not expected_given and not actual_given
+    limit = min(len(expected_given), len(actual_given))
+    for exp_tok, act_tok in zip(expected_given[:limit], actual_given[:limit]):
+        if exp_tok == act_tok:
+            continue
+        if len(exp_tok) == 1 and act_tok.startswith(exp_tok):
+            continue
+        if len(act_tok) == 1 and exp_tok.startswith(act_tok):
+            continue
+        return False
+    return True
+
+
+def _author_tokens(value: Any) -> list[str]:
+    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    cleaned = "".join(char if char.isalnum() else " " for char in text)
+    return cleaned.split()
 
 
 def _year_value(value: Any) -> int | None:
@@ -154,12 +253,13 @@ def _canonical_identifier(field: str, value: Any) -> str:
         return re.sub(r"^pmcid:\s*", "", normalized, flags=re.IGNORECASE).upper()
     if field == "arxiv_id":
         normalized = re.sub(
-            r"^https?://arxiv\.org/(?:abs|pdf)/",
+            r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)",
             "",
             normalized,
             flags=re.IGNORECASE,
         )
-        return re.sub(r"v\d+$", "", normalized.removesuffix(".pdf"))
+        normalized = re.sub(r"v\d+$", "", normalized.removesuffix(".pdf"), flags=re.IGNORECASE)
+        return normalized.casefold() if "/" in normalized else normalized
     if field == "openalex_id":
         normalized = re.sub(r"^https?://openalex\.org/", "", normalized, flags=re.IGNORECASE)
         return normalized.upper()

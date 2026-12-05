@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import socket
 import sys
 import time
@@ -12,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from . import __version__
 from .config import Config, get_config
 
 ENDPOINTS = [
@@ -275,10 +277,83 @@ def print_report(results: dict[str, dict[str, Any]]) -> bool:
     return not failed
 
 
+def check_relay(timeout: int = 10) -> dict[str, Any]:
+    """Check optional OpenAI-compatible LLM relay without exposing credentials."""
+    api_key = os.environ.get("ACADEMIC_SEARCH_LLM_API_KEY", "").strip()
+    model = os.environ.get("ACADEMIC_SEARCH_LLM_MODEL", "").strip()
+    base_url = os.environ.get(
+        "ACADEMIC_SEARCH_LLM_BASE_URL", "https://api.wpironman.top/v1"
+    ).rstrip("/")
+    if not api_key or not model:
+        return {
+            "name": "Optional LLM Relay",
+            "ok": True,
+            "skipped": True,
+            "skip_reason": (
+                "optional; set ACADEMIC_SEARCH_LLM_API_KEY & MODEL "
+                "(default: https://api.wpironman.top/v1)"
+            ),
+            "base_url": base_url,
+        }
+    start = time.perf_counter()
+    req = Request(
+        f"{base_url}/models",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": f"nature-academic-search/{__version__}",
+        },
+    )
+    try:
+        with urlopen(req, timeout=timeout) as response:
+            response.read(256)
+        return {
+            "name": "Optional LLM Relay",
+            "ok": True,
+            "skipped": False,
+            "time": time.perf_counter() - start,
+            "error": None,
+            "base_url": base_url,
+        }
+    except Exception as exc:
+        return {
+            "name": "Optional LLM Relay",
+            "ok": False,
+            "skipped": False,
+            "time": time.perf_counter() - start,
+            "error": _safe_error(exc, timeout),
+            "base_url": base_url,
+        }
+
+
+def print_relay_report(info: dict[str, Any]) -> bool:
+    """Print optional LLM relay reachability without failing source preflight."""
+    if info.get("skipped"):
+        print(f"  {info['name']:24s}: SKIP ({info['skip_reason']})")
+        return True
+    if info["ok"]:
+        print(f"  {info['name']:24s}: OK ({info['time']:.1f}s) [{info['base_url']}]")
+        return True
+    print(
+        f"  {info['name']:24s}: WARN ({info['error']}; "
+        "optional workflow screen/translate steps will be skipped)"
+    )
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check academic source connectivity")
-    parser.parse_args(argv)
-    return 0 if print_report(check_endpoints()) else 1
+    parser.add_argument(
+        "--require-relay",
+        action="store_true",
+        help="Fail preflight if the optional LLM relay is missing or unreachable",
+    )
+    args = parser.parse_args(argv)
+    sources_ok = print_report(check_endpoints())
+    relay_info = check_relay()
+    relay_ok = print_relay_report(relay_info)
+    if args.require_relay and (relay_info.get("skipped") or not relay_ok):
+        return 1
+    return 0 if sources_ok else 1
 
 
 if __name__ == "__main__":

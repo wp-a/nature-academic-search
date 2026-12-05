@@ -280,6 +280,8 @@ async def enrich_records(
         if "enrich" not in source_capabilities(source):
             raise ValueError(f"Source does not support enrichment: {source}")
         adapter = selected_adapters[source]
+        semaphore = asyncio.Semaphore(4)
+        pending_lookups: list[tuple[int, dict[str, Any], str]] = []
         for index, record in enumerate(results[:upper_bound]):
             identifier = _strong_identifier(record)
             if identifier is None:
@@ -291,12 +293,28 @@ async def enrich_records(
                     }
                 )
                 continue
-            if source not in queried:
-                queried.append(source)
-            try:
-                incoming = await asyncio.to_thread(adapter.get_by_id, identifier)
-            except Exception as exc:
-                error = _source_error(source, exc)
+            pending_lookups.append((index, record, identifier))
+
+        if not pending_lookups:
+            continue
+        if source not in queried:
+            queried.append(source)
+
+        async def _fetch_enrichment(
+            lookup_id: str,
+            _adapter: Any = adapter,
+            _sem: asyncio.Semaphore = semaphore,
+        ) -> Any:
+            async with _sem:
+                return await asyncio.to_thread(_adapter.get_by_id, lookup_id)
+
+        outcomes = await asyncio.gather(
+            *(_fetch_enrichment(identifier) for _, _, identifier in pending_lookups),
+            return_exceptions=True,
+        )
+        for (index, record, _), incoming in zip(pending_lookups, outcomes):
+            if isinstance(incoming, BaseException):
+                error = _source_error(source, incoming)
                 error["record_index"] = index
                 errors.append(error)
                 continue
@@ -465,9 +483,15 @@ def _normalize_doi(value: str) -> str:
 
 def _normalize_arxiv_id(value: str) -> str:
     normalized = value.strip()
-    normalized = re.sub(r"^https?://arxiv\.org/(?:abs|pdf)/", "", normalized)
+    normalized = re.sub(
+        r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)",
+        "",
+        normalized,
+        flags=re.IGNORECASE,
+    )
     normalized = normalized.removesuffix(".pdf")
-    return re.sub(r"v\d+$", "", normalized)
+    normalized = re.sub(r"v\d+$", "", normalized, flags=re.IGNORECASE)
+    return normalized.lower() if "/" in normalized else normalized
 
 
 def _normalize_title(value: str) -> str:

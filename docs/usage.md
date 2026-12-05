@@ -78,8 +78,8 @@ NCT 用于试验查询，不生成论文引用。图谱通过 `get_paper_by_id` 
 ```bash
 nature-academic-search --help
 nature-academic-search preflight
-nature-academic-search citation --pmid 28344011 --format ris --output references/
-nature-academic-search citation --input refs.txt --format bib --output references/
+nature-academic-search citation --pmid 28344011 --format ris --output citations/
+nature-academic-search citation --input refs.txt --format bib --output citations/
 ```
 
 `refs.txt` 每行使用带类型前缀的标识符，例如：
@@ -116,6 +116,21 @@ CLI `search` 默认 `--ranking relevance`。日期等 `filters` 和引文图谱�
 当前源码版的 `workflow run` 在部分来源失败时返回 `completed_with_errors`，仍会处理成功来源的结果。
 全部来源失败时返回 `failed`、退出码 1，并保留诊断文件。重用输出目录时，以最新 `run.json` 的
 `artifacts` 为准，它只列出本次运行产物。
+
+### 可选模型中转（WPIRONMAN AI）
+
+启用 CLI `--translate`（将中文研究问题自动改写为英文检索式）、YAML `workflow` 的中文问题改写与 `screen` 分批初筛步骤，或为本地 Agent 客户端准备统一的 OpenAI-compatible 模型渠道时，可选配 **[WPIRONMAN AI 中转](https://api.wpironman.top)**（配套在线工作台 [WPIRONMAN Chat](https://chat.wpironman.top)）：
+
+```bash
+export ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1
+export ACADEMIC_SEARCH_LLM_API_KEY=your-relay-key
+export ACADEMIC_SEARCH_LLM_MODEL=your-model
+export ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http
+
+nature-academic-search search "生成式 AI 在医学教育中的应用与风险" --translate --rows 5
+```
+
+中转仅用于可选模型推理，不是论文来源；不配置中转即可正常使用全部学术源检索、标识符核验与引用导出功能。`nature-academic-search preflight` 也会顺带显示可选模型中转的配置与连通状态。
 
 ## 如何读懂结果
 

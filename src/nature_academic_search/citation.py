@@ -27,9 +27,11 @@ import json
 import os
 import time
 import xml.etree.ElementTree as ET
-from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
+from . import __version__
+from .config import get_config
 from .conversion import (
     convert_from_arxiv,
     convert_from_crossref,
@@ -43,13 +45,38 @@ ARXIV_BASE = "https://export.arxiv.org/api/query"
 DELAY = 0.5
 
 
+def _user_agent(*, include_crossref_mailto: bool = False) -> str:
+    ua = (
+        f"nature-academic-search/{__version__} "
+        "(+https://github.com/wp-a/nature-academic-search"
+    )
+    if include_crossref_mailto:
+        mailto = get_config().crossref_mailto
+        if mailto:
+            return f"{ua}; mailto:{mailto})"
+    return f"{ua})"
+
+
+def _pubmed_params(params: dict) -> dict:
+    cfg = get_config()
+    merged = dict(params)
+    if cfg.pubmed_email:
+        merged["email"] = cfg.pubmed_email
+    if cfg.pubmed_api_key:
+        merged["api_key"] = cfg.pubmed_api_key
+    return merged
+
+
 # ── PubMed ──────────────────────────────────────────────────────
 
 def esearch(query, max_results=5):
-    params = {"db": "pubmed", "term": query, "retmax": max_results, "retmode": "xml"}
+    params = _pubmed_params(
+        {"db": "pubmed", "term": query, "retmax": max_results, "retmode": "xml"}
+    )
     url = f"{EUTILS_BASE}/esearch.fcgi?{urlencode(params)}"
     try:
-        with urlopen(url, timeout=30) as resp:
+        req = Request(url, headers={"User-Agent": _user_agent()})
+        with urlopen(req, timeout=30) as resp:
             xml_data = resp.read().decode("utf-8")
         root = ET.fromstring(xml_data)
         id_list = root.find("IdList")
@@ -57,20 +84,23 @@ def esearch(query, max_results=5):
             return [e.text for e in id_list.findall("Id")]
         return []
     except Exception as e:
-        print(f"  ESearch error: {e}")
+        print(f"  ESearch error: {type(e).__name__}")
         return []
 
 
 def efetch_medline(pmid, retries=1):
-    params = {"db": "pubmed", "id": pmid, "rettype": "medline", "retmode": "text"}
+    params = _pubmed_params(
+        {"db": "pubmed", "id": pmid, "rettype": "medline", "retmode": "text"}
+    )
     url = f"{EUTILS_BASE}/efetch.fcgi?{urlencode(params)}"
     for attempt in range(retries):
         try:
-            with urlopen(url, timeout=30) as resp:
+            req = Request(url, headers={"User-Agent": _user_agent()})
+            with urlopen(req, timeout=30) as resp:
                 return resp.read().decode("utf-8")
         except Exception as e:
             if attempt == retries - 1:
-                print(f"  EFetch error for PMID {pmid}: {e}")
+                print(f"  EFetch error for PMID {pmid}: {type(e).__name__}")
                 return None
             time.sleep(DELAY * (attempt + 1))
 
@@ -126,10 +156,13 @@ def download_crossref(doi, output_dir, fmt, retries=1):
 
     print(f"  Downloading DOI: {doi}")
     time.sleep(DELAY)
-    url = f"{CROSSREF_BASE}/{doi}"
+    url = f"{CROSSREF_BASE}/{quote(doi, safe='/')}"
     for attempt in range(retries):
         try:
-            with urlopen(url, timeout=30) as resp:
+            req = Request(
+                url, headers={"User-Agent": _user_agent(include_crossref_mailto=True)}
+            )
+            with urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             break
         except Exception as e:
@@ -168,7 +201,8 @@ def download_arxiv(arxiv_id, output_dir, fmt, retries=1):
     url = f"{ARXIV_BASE}?{urlencode(params)}"
     for attempt in range(retries):
         try:
-            with urlopen(url, timeout=30) as resp:
+            req = Request(url, headers={"User-Agent": _user_agent()})
+            with urlopen(req, timeout=30) as resp:
                 xml_data = resp.read().decode("utf-8")
             break
         except Exception as e:
@@ -408,10 +442,14 @@ refs.txt format:
         ),
     )
     parser.add_argument(
-        "--output", default="./references/",
-        help="Output directory (default: ./references/)",
+        "--output", default="./citations/",
+        help="Output directory (default: ./citations/)",
     )
-    parser.add_argument("--version", action="version", version="format-converter 1.0.0")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"nature-academic-search citation {__version__}",
+    )
     parser.add_argument(
         "--test",
         action="store_true",

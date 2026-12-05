@@ -98,3 +98,45 @@ def test_trial_expected_fields_use_nct_status_not_paper_journal() -> None:
 
     assert result["status"] == "verified"
     assert "journal" not in result["fields"]
+
+
+def test_author_verification_accepts_surname_initials_and_pubmed_order() -> None:
+    crossref_actual = {
+        "entity_type": "publication",
+        "title": "Deep learning",
+        "authors": ["Yann LeCun", "Yoshua Bengio", "Geoffrey Hinton"],
+        "year": 2015,
+    }
+    pubmed_actual = {
+        "entity_type": "publication",
+        "title": "Deep learning",
+        "authors": ["LeCun Yann", "Bengio Y"],
+        "year": 2015,
+    }
+
+    assert verify_record({"authors": ["LeCun et al."]}, crossref_actual)["status"] == "verified"
+    assert verify_record({"authors": ["LeCun, Y."]}, crossref_actual)["status"] == "verified"
+    assert verify_record({"authors": ["Y. LeCun"]}, crossref_actual)["status"] == "verified"
+    assert verify_record(
+        {"authors": ["Yann LeCun", "Yoshua Bengio"]}, pubmed_actual
+    )["status"] == "verified"
+
+    # Distinct given names or wrong surname must still report mismatch
+    assert verify_record({"authors": ["John LeCun"]}, crossref_actual)["status"] == "mismatch"
+    assert verify_record({"authors": ["Yann S."]}, crossref_actual)["status"] == "mismatch"
+    assert verify_record({"authors": ["Smith"]}, crossref_actual)["status"] == "mismatch"
+
+
+def test_legacy_arxiv_id_normalizes_cleanly_in_verification() -> None:
+    actual = {
+        "entity_type": "publication",
+        "title": "The Large N Limit of Superconformal Field Theories",
+        "arxiv_id": "hep-th/9711200",
+    }
+
+    result = verify_record(
+        {"arxiv_id": "https://arxiv.org/pdf/HEP-TH/9711200v3.pdf"},
+        actual,
+    )
+
+    assert result["status"] == "verified"

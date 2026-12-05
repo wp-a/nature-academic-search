@@ -79,3 +79,62 @@ def test_lookup_mesh_uses_esummary_for_descriptor_metadata() -> None:
         "retmode": "json",
         "version": "2.0",
     }
+
+
+def test_pubmed_citation_relations_batch_efetch_into_single_call() -> None:
+    from nature_academic_search.sources.pubmed import PubMedSource
+
+    elink_payload = {
+        "linksets": [
+            {
+                "linksetdbs": [
+                    {
+                        "linkname": "pubmed_pubmed_refs",
+                        "links": ["11111111", "22222222", "33333333"],
+                    }
+                ]
+            }
+        ]
+    }
+    efetch_xml = b"""\
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>11111111</PMID><Article><ArticleTitle>Paper 1</ArticleTitle></Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>22222222</PMID><Article><ArticleTitle>Paper 2</ArticleTitle></Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>33333333</PMID><Article><ArticleTitle>Paper 3</ArticleTitle></Article>
+    </MedlineCitation>
+  </PubmedArticle>
+</PubmedArticleSet>
+"""
+
+    with (
+        patch("nature_academic_search.sources.pubmed.get_config", return_value=config()),
+        patch(
+            "nature_academic_search.sources.pubmed._get",
+            side_effect=[
+                response(payload=elink_payload),
+                response(content=efetch_xml),
+            ],
+        ) as mocked_get,
+    ):
+        relations = PubMedSource().get_citation_relations("99999999", "references", rows=10)
+
+    assert [item["pmid"] for item in relations["references"]] == [
+        "11111111",
+        "22222222",
+        "33333333",
+    ]
+    # 1 elink + 1 batched efetch instead of 1 + 3 sequential efetch calls
+    assert mocked_get.call_count == 2
+    endpoint, params = mocked_get.call_args_list[1].args
+    assert endpoint == "efetch.fcgi"
+    assert params["id"] == "11111111,22222222,33333333"

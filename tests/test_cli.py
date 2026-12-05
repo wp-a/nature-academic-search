@@ -314,3 +314,45 @@ def test_cli_workflow_verifies_and_exports_without_injected_lookup(tmp_path: Pat
     checked = json.loads((output / "verification.json").read_text())[0]
     assert checked["status"] == "verified"
     assert record["doi"] in (output / "references.ris").read_text()
+
+
+def test_cli_search_translate_rewrites_query_via_relay(capsys) -> None:
+    from nature_academic_search.cli import main
+
+    fake_relay = SimpleNamespace(
+        translate_search_query=lambda q, entity_type="publication": {
+            "english_query": "generative AI medical education",
+            "keywords": ["generative AI", "medical education"],
+            "mesh_terms": ["Education, Medical"],
+        }
+    )
+    with (
+        patch(
+            "nature_academic_search.relay.OpenAICompatibleRelay.from_env",
+            return_value=fake_relay,
+        ),
+        patch(
+            "nature_academic_search.server.search_papers",
+            return_value=json.dumps({"results": [], "result_count": 0}),
+        ) as search_mock,
+    ):
+        exit_code = main(["search", "生成式 AI 医学教育", "--translate", "--rows", "3"])
+
+    assert exit_code == 0
+    search_mock.assert_called_once()
+    assert search_mock.call_args.args[0] == "generative AI medical education"
+    output = json.loads(capsys.readouterr().out)
+    assert output["query_translation"]["original_query"] == "生成式 AI 医学教育"
+    assert output["query_translation"]["english_query"] == "generative AI medical education"
+
+
+def test_preflight_check_relay_skips_cleanly_without_credentials(monkeypatch) -> None:
+    from nature_academic_search.preflight import check_relay
+
+    monkeypatch.delenv("ACADEMIC_SEARCH_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ACADEMIC_SEARCH_LLM_MODEL", raising=False)
+    info = check_relay()
+
+    assert info["ok"] is True
+    assert info["skipped"] is True
+    assert "api.wpironman.top" in info["skip_reason"]

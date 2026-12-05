@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -41,6 +42,7 @@ class SemanticScholarSource:
 
     def __init__(self) -> None:
         self._last_request_at: float | None = None
+        self._rate_lock = threading.Lock()
 
     def search(self, query: str, rows: int = 5) -> dict[str, Any]:
         if not query or not query.strip():
@@ -136,15 +138,16 @@ class SemanticScholarSource:
         )
 
     def _throttle(self) -> None:
-        now = time.monotonic()
-        if self._last_request_at is None:
-            self._last_request_at = now
-            return
-        elapsed = now - self._last_request_at
-        wait = max(0.0, REQUEST_INTERVAL_SECONDS - elapsed)
+        with self._rate_lock:
+            now = time.monotonic()
+            if self._last_request_at is None:
+                self._last_request_at = now
+                return
+            elapsed = now - self._last_request_at
+            wait = max(0.0, REQUEST_INTERVAL_SECONDS - elapsed)
+            self._last_request_at = now + wait
         if wait:
             time.sleep(wait)
-        self._last_request_at = now + wait
 
 
 def _normalize_paper(paper: dict[str, Any]) -> dict[str, Any]:
@@ -214,7 +217,11 @@ def _lookup_identifier(identifier: str) -> str:
         return f"{prefix.upper()}:{raw.strip()}"
     if value.startswith("10.") and "/" in value:
         return f"DOI:{value}"
-    if re.fullmatch(r"\d{4}\.\d{4,5}(?:v\d+)?", value):
+    if re.fullmatch(
+        r"(?:\d{4}\.\d{4,5}|[a-z]+(?:-[a-z]+)?(?:\.[a-z-]+)?/\d{7})(?:v\d+)?",
+        value,
+        flags=re.IGNORECASE,
+    ):
         return f"ARXIV:{value}"
     if re.fullmatch(r"[0-9a-fA-F]{40}", value):
         return value
@@ -228,8 +235,8 @@ def _normalize_doi(value: str) -> str:
 
 
 def _normalize_arxiv(value: str) -> str:
-    normalized = value.strip()
-    return re.sub(r"v\d+$", "", normalized)
+    normalized = re.sub(r"v\d+$", "", value.strip(), flags=re.IGNORECASE)
+    return normalized.lower() if "/" in normalized else normalized
 
 
 def _utc_now() -> str:

@@ -436,3 +436,57 @@ def test_verification_scope_preserves_missing_primary_and_conflicting_secondary_
     assert checked["status"] == status
     assert checked["unchecked_identifiers"] == []
     assert (tmp_path / "references.ris").read_text() == ""
+
+
+def test_workflow_translates_chinese_question_and_batches_screening(tmp_path: Path) -> None:
+    seen_queries: list[str] = []
+    screen_batches: list[int] = []
+    records = [
+        {
+            "entity_type": "publication",
+            "record_id": f"publication:doi:10.1000/p{idx}",
+            "doi": f"10.1000/p{idx}",
+            "title": f"Paper {idx}",
+            "year": 2024,
+        }
+        for idx in range(4)
+    ]
+
+    class Provider:
+        def generate_json(self, task: str, payload: dict, **kwargs: object) -> dict:
+            if task == "translate_query":
+                return {"english_query": "generative AI medical education"}
+            assert task == "screen"
+            screen_batches.append(len(payload["records"]))
+            return {
+                "decisions": [
+                    {"record_id": rec["record_id"], "decision": "include", "reason": "ok"}
+                    for rec in payload["records"]
+                ]
+            }
+
+    def search_fn(active_spec: WorkflowSpec) -> dict:
+        seen_queries.append(active_spec.question)
+        return {"results": records, "errors": None}
+
+    workflow = WorkflowSpec.from_mapping(
+        {
+            "workflow": "cjk-batched",
+            "question": "生成式 AI 医学教育",
+            "steps": ["plan", "search", "verify", "screen", "export"],
+            "screening": {"batch_size": 2},
+        }
+    )
+    result = WorkflowRunner(
+        provider=Provider(),
+        search_fn=search_fn,
+        lookup_fn=lambda identifier, _: next(r for r in records if r["doi"] == identifier),
+    ).run(workflow, tmp_path, approve=True)
+
+    assert seen_queries == ["generative AI medical education"]
+    assert screen_batches == [2, 2]
+    assert result["status"] == "completed"
+    assert result["model_steps"]["translate"]["translated_query"] == (
+        "generative AI medical education"
+    )
+    assert result["exported_count"] == 4

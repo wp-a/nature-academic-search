@@ -1,12 +1,14 @@
 """arXiv data source via REST API (Atom XML feed)."""
 
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
+from .. import __version__
 from ..config import get_config
 from ..errors import DataSourceError
 from ..logging import setup_logging
@@ -20,6 +22,10 @@ ARXIV_NS = {
 
 _MIN_REQUEST_INTERVAL = 3.0  # seconds between requests
 _SOURCE_NAME = "arxiv"
+_USER_AGENT = (
+    f"nature-academic-search/{__version__} "
+    "(+https://github.com/wp-a/nature-academic-search)"
+)
 
 logger = setup_logging("INFO")
 
@@ -30,6 +36,7 @@ class ArxivSource:
     def __init__(self):
         self._last_request_time: float = 0.0
         self._timeout: int | None = None
+        self._rate_lock = threading.Lock()
 
     # ------------------------------------------------------------------
     # Public interface
@@ -174,7 +181,7 @@ class ArxivSource:
 
         try:
             req = urllib.request.Request(url)
-            req.add_header("User-Agent", "academic-search/1.0")
+            req.add_header("User-Agent", _USER_AGENT)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
@@ -203,10 +210,13 @@ class ArxivSource:
             ) from exc
 
     def _enforce_rate_limit(self) -> None:
-        elapsed = time.monotonic() - self._last_request_time
-        if elapsed < _MIN_REQUEST_INTERVAL:
-            time.sleep(_MIN_REQUEST_INTERVAL - elapsed)
-        self._last_request_time = time.monotonic()
+        with self._rate_lock:
+            now = time.monotonic()
+            elapsed = now - self._last_request_time
+            wait = _MIN_REQUEST_INTERVAL - elapsed if elapsed < _MIN_REQUEST_INTERVAL else 0.0
+            self._last_request_time = now + wait
+        if wait > 0:
+            time.sleep(wait)
 
     def _get_timeout(self) -> int:
         if self._timeout is None:
@@ -297,23 +307,25 @@ class ArxivSource:
 
     @staticmethod
     def _normalize_id(raw: str) -> str:
-        """Strip URL prefix and version suffix from an arXiv ID.
-
-        http://arxiv.org/abs/2401.12345v1 -> 2401.12345
-        """
+        """Strip URL/prefix and version suffix from modern or pre-2007 arXiv IDs."""
         arxiv_id = raw.strip()
-        # Remove URL prefix
-        match = re.search(r"(\d{4}\.\d{4,5})(v\d+)?$", arxiv_id)
+        arxiv_id = re.sub(
+            r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)",
+            "",
+            arxiv_id,
+            flags=re.IGNORECASE,
+        )
+        arxiv_id = arxiv_id.removesuffix(".pdf")
+        match = re.match(
+            r"^(\d{4}\.\d{4,5}|[a-z]+(?:-[a-z]+)?(?:\.[a-z-]+)?/\d{7})(?:v\d+)?$",
+            arxiv_id,
+            flags=re.IGNORECASE,
+        )
         if match:
-            return match.group(1)
-        # Fallback: strip known prefixes
-        for prefix in ("https://arxiv.org/abs/", "http://arxiv.org/abs/"):
-            if arxiv_id.startswith(prefix):
-                arxiv_id = arxiv_id[len(prefix):]
-                break
-        # Strip version
-        arxiv_id = re.sub(r"v\d+$", "", arxiv_id)
-        return arxiv_id
+            core = match.group(1)
+            return core.lower() if "/" in core else core
+        arxiv_id = re.sub(r"v\d+$", "", arxiv_id, flags=re.IGNORECASE)
+        return arxiv_id.lower() if "/" in arxiv_id else arxiv_id
 
 
 # ------------------------------------------------------------------

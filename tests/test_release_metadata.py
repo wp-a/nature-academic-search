@@ -100,6 +100,21 @@ def test_plugin_discovery_copy_exposes_optional_relay_without_making_it_required
     assert all("https://api.wpironman.top" in surface for surface in surface_text)
 
 
+def test_readme_and_docs_expose_optional_relay_with_clear_boundaries() -> None:
+    readme = read("README.md")
+    first_screen = "\n".join(readme.splitlines()[:20])
+    installation = read("docs/installation.md")
+    usage = read("docs/usage.md")
+
+    assert "WPIRONMAN AI 中转" in first_screen
+    assert "https://api.wpironman.top" in first_screen
+    assert "可选" in first_screen
+    assert "不是论文来源" in first_screen
+    assert "ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1" in readme
+    assert "https://api.wpironman.top" in installation
+    assert "https://api.wpironman.top" in usage
+
+
 def test_community_growth_docs_track_discovery_instead_of_release_count() -> None:
     readme = read("README.md")
     growth = read("docs/community-growth.md")

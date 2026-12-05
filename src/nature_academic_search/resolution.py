@@ -42,4 +42,12 @@ def normalize_identifier(identifier: str, id_type: str) -> str:
         return re.sub(r"^doi:\s*", "", value, flags=re.IGNORECASE)
     if id_type == "pmid":
         return re.sub(r"^pmid:\s*", "", value, flags=re.IGNORECASE)
+    if id_type == "arxiv":
+        value = re.sub(
+            r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)",
+            "",
+            value,
+            flags=re.IGNORECASE,
+        )
+        return value.removesuffix(".pdf")
     return value

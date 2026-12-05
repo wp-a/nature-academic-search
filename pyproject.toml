@@ -38,7 +38,7 @@ dependencies = [
   "mcp>=1.27,<2",
   "pyyaml>=6,<7",
   "requests>=2.28,<3",
-  "toml>=0.10.2,<1",
+  "tomli>=2,<3; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
@@ -47,7 +47,6 @@ test = [
   "pyyaml>=6,<7",
   "pytest>=8,<10",
   "ruff>=0.16.5,<1",
-  "tomli>=2,<3; python_version < '3.11'",
   "twine>=7,<8",
 ]
 

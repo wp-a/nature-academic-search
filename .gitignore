@@ -19,3 +19,6 @@ dist/
 *.sqlite
 *.sqlite3
 *.db
+
+citations/
+workflow-artifacts/

@@ -6,7 +6,10 @@ import os
 from pathlib import Path
 from typing import Any
 
-import toml
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10
+    import tomli as tomllib
 
 
 class Config:
@@ -16,7 +19,8 @@ class Config:
         if selected_path:
             path = Path(selected_path).expanduser()
             if path.is_file():
-                self._config = toml.load(path)
+                with path.open("rb") as handle:
+                    self._config = tomllib.load(handle)
 
     @property
     def pubmed_email(self) -> str:
