@@ -103,12 +103,13 @@ outputs: [run.json, results.json, verification.json, screening.csv, references.r
 
 WPIRONMAN 通过 OpenAI-compatible 普通 HTTP 作为可选模型层：设置
 `ACADEMIC_SEARCH_LLM_BASE_URL`、`ACADEMIC_SEARCH_LLM_API_KEY`、`ACADEMIC_SEARCH_LLM_MODEL`、
-`ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http`。当前 runner 只在 `screen` 步骤调用模型，
-`plan.json` 根据 YAML 本地生成；模型不替代学术源。默认仅传标题、摘要、标识符和用户批准的
-元数据。模型步骤失败标记为 `skipped`，检索和核验继续，待人工筛选项不导出。
-全文只有在 `privacy.allow_full_text: true` 时允许上传。
+`ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http`。配置后 runner 支持将中文 `question`
+自动改写为英文检索式（或 CLI `search --translate`）以及分批执行 `screen` 初筛；`plan.json`
+根据 YAML 本地生成，模型不替代学术源。在 `outputs` 中加入 `references.bib` 可同步导出 BibTeX。
+默认仅传标题、摘要、标识符和用户批准的元数据。模型步骤失败标记为 `skipped`，检索和核验继续，
+待人工筛选项不导出。全文只有在 `privacy.allow_full_text: true` 时允许上传。
 
-模型入口：[WPIRONMAN AI 中转控制台](https://api.wpironman.top)。
+模型入口：[WPIRONMAN AI 中转控制台](https://api.wpironman.top) · [WPIRONMAN Chat 工作台](https://chat.wpironman.top)。
 
 ## 3. 选择来源
 

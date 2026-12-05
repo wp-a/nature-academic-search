@@ -35,8 +35,9 @@ DeepSeek Harness 使用独立的
 Bundle，通过官方 `@deepseek-ai/dsh-mcp-client` 映射为
 `mcp__academic_search__*`；这是同一 MCP 运行时的客户端适配，不要在 DSH
 中重写或假设额外的论文工具。
-CLI 从 `0.3.1` 起可用 `nature-academic-search search` / `verify` 得到同一份 JSON；
-旧版客户端先检查 `--help`，不要假设已安装包包含新命令。
+CLI 从 `0.3.1` 起可用 `nature-academic-search search` / `verify` 得到同一份 JSON，
+`0.3.2` 起进一步支持 `--date-from`/`--date-to`/`--author`/`--language`/`--translate`
+及 `verify --include-relations`；旧版客户端先检查 `--help`，不要假设已安装包包含新命令。
 
 ## 最小成功路径
 
@@ -110,7 +111,9 @@ trial 只保留注册数据，不写成论文 RIS。`citation` CLI 只下载/转
 
 ## WPIRONMAN 中转
 
-WPIRONMAN 是可选的 OpenAI-compatible 模型入口，当前 runner 用于摘要级 `screen`；
+WPIRONMAN 是可选的 OpenAI-compatible 模型入口（[控制台](https://api.wpironman.top) ·
+[在线工作台](https://chat.wpironman.top)），当前 runner 用于中文研究问题自动改写英文检索式
+（CLI `--translate` / workflow `translate`）和摘要级分批初筛 `screen`；
 `plan.json` 根据 YAML 本地生成，研究计划或规则可先在客户端整理。
 它不是论文来源、数据库、引用验证器，也不替代 Crossref、PubMed、OpenAlex、Europe PMC 或 Semantic Scholar。
 

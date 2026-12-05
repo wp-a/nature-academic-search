@@ -109,8 +109,9 @@ nature-academic-search search "lung cancer neoadjuvant immunotherapy" \
   --entity-type trial --rows 5 > trials.json
 ```
 
-CLI `search` 默认 `--ranking relevance`。日期等 `filters` 和引文图谱参数目前通过 MCP / workflow 配置，
-没有对应的 `search --filters` 或 `verify --include-relations` 选项。
+CLI `search` 默认 `--ranking relevance`，并支持 `--date-from`、`--date-to`、`--author`、
+`--language`、`--document-type`、`--identifiers` 与 `--translate`；`verify` 支持
+`--include-relations`、`--relation`、`--depth`、`--rows` 直接输出引文图谱。
 脚本调用后仍需检查 JSON 中的 `errors` 和 `verification.status`，退出码为 0 不代表所有来源成功或引用匹配。
 
 当前源码版的 `workflow run` 在部分来源失败时返回 `completed_with_errors`，仍会处理成功来源的结果。

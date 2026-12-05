@@ -147,7 +147,7 @@ Education, Medical 的规范主题词及 MeSH ID，再与题名和摘要中的�
 
 ## 终端与批量任务
 
-PyPI `0.3.1` 已提供 `search`、`verify`、引用转换和 YAML 工作流。下面可在终端复现首页的核验。
+PyPI `0.3.2` 已提供 `search`（支持日期/作者过滤与 `--translate`）、`verify`（支持 `--include-relations` 引文图谱）、引用转换和 YAML 工作流（支持 RIS / BibTeX 导出）。下面可在终端复现首页的核验。
 
 ```bash
 uv tool install nature-academic-search

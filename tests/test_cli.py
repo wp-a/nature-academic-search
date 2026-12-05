@@ -38,7 +38,7 @@ def test_version_comes_from_package_metadata() -> None:
     completed = run_module("--version")
 
     assert completed.returncode == 0, completed.stderr
-    assert completed.stdout.strip() == "nature-academic-search 0.3.1"
+    assert completed.stdout.strip() == "nature-academic-search 0.3.2"
 
 
 def test_preflight_help_does_not_access_network() -> None:
@@ -356,3 +356,61 @@ def test_preflight_check_relay_skips_cleanly_without_credentials(monkeypatch) ->
     assert info["ok"] is True
     assert info["skipped"] is True
     assert "api.wpironman.top" in info["skip_reason"]
+
+
+def test_cli_search_filters_and_verify_relations_pass_through(capsys) -> None:
+    from nature_academic_search.cli import main
+
+    with patch(
+        "nature_academic_search.server.search_papers",
+        return_value=json.dumps({"results": [], "result_count": 0}),
+    ) as search_mock:
+        code = main(
+            [
+                "search",
+                "deep learning",
+                "--date-from",
+                "2023-01-01",
+                "--date-to",
+                "2025-12-31",
+                "--author",
+                "LeCun",
+                "--language",
+                "en",
+                "--document-type",
+                "journal-article",
+            ]
+        )
+
+    assert code == 0
+    assert search_mock.call_args.kwargs["filters"] == {
+        "date_from": "2023-01-01",
+        "date_to": "2025-12-31",
+        "author": "LeCun",
+        "language": "en",
+        "document_type": ["journal-article"],
+    }
+
+    with patch(
+        "nature_academic_search.server.get_paper_by_id",
+        return_value=json.dumps({"doi": "10.1038/nature14539", "citation_graph": {"nodes": []}}),
+    ) as get_mock:
+        code = main(
+            [
+                "verify",
+                "10.1038/nature14539",
+                "--include-relations",
+                "--relation",
+                "references",
+                "--depth",
+                "1",
+                "--rows",
+                "10",
+            ]
+        )
+
+    assert code == 0
+    assert get_mock.call_args.kwargs["include_relations"] is True
+    assert get_mock.call_args.kwargs["relation"] == "references"
+    assert get_mock.call_args.kwargs["rows"] == 10
+    capsys.readouterr()

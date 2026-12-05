@@ -490,3 +490,33 @@ def test_workflow_translates_chinese_question_and_batches_screening(tmp_path: Pa
         "generative AI medical education"
     )
     assert result["exported_count"] == 4
+
+
+def test_workflow_exports_bibtex_when_requested_in_outputs(tmp_path: Path) -> None:
+    record = {
+        "entity_type": "publication",
+        "record_id": "publication:doi:10.1038/nature14539",
+        "doi": "10.1038/nature14539",
+        "title": "Deep learning & representation_learning",
+        "authors": ["Yann LeCun", "Yoshua Bengio"],
+        "journal": "Nature",
+        "year": 2015,
+    }
+    workflow = WorkflowSpec.from_mapping(
+        {
+            "workflow": "bib-export",
+            "question": "deep learning",
+            "steps": ["plan", "search", "verify", "export"],
+            "outputs": ["run.json", "results.json", "verification.json", "references.bib"],
+        }
+    )
+    result = WorkflowRunner(
+        search_fn=lambda _: {"results": [record], "errors": None},
+        lookup_fn=lambda *_: dict(record),
+    ).run(workflow, tmp_path, approve=True)
+
+    assert "references.bib" in result["artifacts"]
+    bib = (tmp_path / "references.bib").read_text(encoding="utf-8")
+    assert "@article{lecun2015deep," in bib
+    assert r"Deep learning \& representation\_learning" in bib
+    assert "author = {Yann LeCun and Yoshua Bengio}" in bib

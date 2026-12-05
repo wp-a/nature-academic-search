@@ -1,6 +1,9 @@
 name: Publish
 
 on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
   release:
     types: [published]
   workflow_dispatch:
@@ -49,7 +52,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'release' && 'pypi' || inputs.repository }}
+    environment: ${{ (github.event_name == 'release' || github.event_name == 'push') && 'pypi' || inputs.repository }}
     permissions:
       contents: write
       id-token: write
@@ -65,9 +68,13 @@ jobs:
           packages-dir: dist/
           attestations: true
       - name: Attach distributions to GitHub release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release upload "${{ github.event.release.tag_name }}" dist/* --clobber
-          --repo "${{ github.repository }}"
+          TAG_NAME: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          if gh release view "${TAG_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" dist/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "${TAG_NAME}" dist/* --generate-notes --title "${TAG_NAME}" --repo "${{ github.repository }}"
+          fi

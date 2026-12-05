@@ -232,6 +232,10 @@ class WorkflowRunner:
                 )
                 exported_count = len(included)
                 self._write_text(destination, "references.ris", _records_to_ris(included))
+                written.add("references.ris")
+                if "references.bib" in workflow.outputs:
+                    self._write_text(destination, "references.bib", _records_to_bibtex(included))
+                    written.add("references.bib")
                 self._write_text(
                     destination,
                     "report.md",
@@ -240,7 +244,7 @@ class WorkflowRunner:
                         exported_count, search_errors,
                     ),
                 )
-                written.update(("references.ris", "report.md"))
+                written.add("report.md")
 
         artifacts = ["plan.json", "run.json"]
         if "graph.json" in written:
@@ -746,18 +750,102 @@ def _records_to_ris(records: Sequence[Mapping[str, Any]]) -> str:
         for author in record.get("authors") or []:
             lines.append(f"AU  - {author}")
         if record.get("title"):
-            lines.append(f"TI  - {record['title']}")
+            lines.append(f"TI  - {' '.join(str(record['title']).split())}")
         if record.get("journal"):
-            lines.append(f"JO  - {record['journal']}")
+            lines.append(f"JO  - {' '.join(str(record['journal']).split())}")
         if record.get("year"):
             lines.append(f"PY  - {record['year']}")
+        if record.get("abstract"):
+            lines.append(f"AB  - {' '.join(str(record['abstract']).split())}")
         if record.get("doi"):
             lines.append(f"DO  - {record['doi']}")
+            lines.append(f"UR  - https://doi.org/{record['doi']}")
+        elif record.get("source_url"):
+            lines.append(f"UR  - {record['source_url']}")
         if record.get("pmid"):
             lines.append(f"AN  - PMID:{record['pmid']}")
         lines.extend(["ER  - ", ""])
         chunks.append("\n".join(lines))
     return "\n".join(chunks)
+
+
+_BIBTEX_ESCAPES = str.maketrans(
+    {
+        "\\": r"\textbackslash{}",
+        "{": r"\{",
+        "}": r"\}",
+        "&": r"\&",
+        "%": r"\%",
+        "$": r"\$",
+        "#": r"\#",
+        "_": r"\_",
+        "~": r"\textasciitilde{}",
+        "^": r"\textasciicircum{}",
+    }
+)
+
+
+def _escape_bibtex(value: object) -> str:
+    return " ".join(str(value or "").split()).translate(_BIBTEX_ESCAPES)
+
+
+def _records_to_bibtex(records: Sequence[Mapping[str, Any]]) -> str:
+    entries: list[str] = []
+    used_keys: set[str] = set()
+    for index, record in enumerate(records, 1):
+        base_key = _bibtex_citekey(record, index)
+        citekey = base_key
+        suffix = 2
+        while citekey in used_keys:
+            citekey = f"{base_key}_{suffix}"
+            suffix += 1
+        used_keys.add(citekey)
+
+        fields: list[str] = []
+        if record.get("title"):
+            fields.append(f"  title = {{{_escape_bibtex(record['title'])}}}")
+        authors = [
+            _escape_bibtex(author)
+            for author in (record.get("authors") or [])
+            if str(author).strip()
+        ]
+        if authors:
+            fields.append(f"  author = {{{' and '.join(authors)}}}")
+        if record.get("journal"):
+            fields.append(f"  journal = {{{_escape_bibtex(record['journal'])}}}")
+        if record.get("year"):
+            fields.append(f"  year = {{{_escape_bibtex(record['year'])}}}")
+        if record.get("doi"):
+            fields.append(f"  doi = {{{_escape_bibtex(record['doi'])}}}")
+            fields.append(f"  url = {{https://doi.org/{record['doi']}}}")
+        elif record.get("source_url"):
+            fields.append(f"  url = {{{record['source_url']}}}")
+        if record.get("pmid"):
+            fields.append(f"  pmid = {{{_escape_bibtex(record['pmid'])}}}")
+        if record.get("arxiv_id"):
+            fields.append(f"  eprint = {{{_escape_bibtex(record['arxiv_id'])}}}")
+            fields.append("  archiveprefix = {arXiv}")
+
+        body = ",\n".join(fields)
+        entries.append(f"@article{{{citekey},\n{body}\n}}\n")
+    return "\n".join(entries)
+
+
+def _bibtex_citekey(record: Mapping[str, Any], index: int) -> str:
+    authors = record.get("authors") or []
+    author_token = "ref"
+    if authors:
+        parts = re.findall(r"[a-z0-9]+", str(authors[0]).casefold())
+        if parts:
+            author_token = parts[-1] if len(parts[-1]) > 1 else parts[0]
+    year_token = str(record.get("year") or "nd")
+    title_words = [
+        word
+        for word in re.findall(r"[a-z0-9]+", str(record.get("title") or "").casefold())
+        if word not in {"a", "an", "the", "of", "in", "on", "for", "and", "to", "with"}
+    ]
+    title_token = title_words[0] if title_words else f"item{index}"
+    return f"{author_token}{year_token}{title_token}"
 
 
 def _report(

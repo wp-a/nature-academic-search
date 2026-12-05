@@ -53,9 +53,21 @@ def build_parser() -> argparse.ArgumentParser:
             "via the configured OpenAI-compatible relay (e.g. https://api.wpironman.top/v1)"
         ),
     )
+    search_parser.add_argument("--date-from", help="Filter start date (YYYY-MM-DD)")
+    search_parser.add_argument("--date-to", help="Filter end date (YYYY-MM-DD)")
+    search_parser.add_argument("--author", help="Filter by author name")
+    search_parser.add_argument("--language", help="Filter by 2- or 3-letter language code")
+    search_parser.add_argument(
+        "--document-type",
+        help="Comma-separated publication types (e.g. journal-article)",
+    )
+    search_parser.add_argument(
+        "--identifiers",
+        help="Comma-separated strong identifiers to post-filter merged results",
+    )
     verify_parser = subparsers.add_parser(
         "verify",
-        help="Resolve an identifier and compare expected metadata",
+        help="Resolve an identifier, compare expected metadata, or expand citation graphs",
     )
     verify_parser.add_argument("id", help="DOI, PMID, PMCID, arXiv, OpenAlex, NCT, or URL")
     verify_parser.add_argument("--id-type", default="auto")
@@ -65,6 +77,34 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--expected-authors", help="Comma-separated author names")
     verify_parser.add_argument("--expected-doi")
     verify_parser.add_argument("--expected-pmid")
+    verify_parser.add_argument(
+        "--include-relations",
+        action="store_true",
+        help="Attach a bounded citation graph to the resolved publication",
+    )
+    verify_parser.add_argument(
+        "--relation",
+        default="both",
+        choices=("references", "cited_by", "both"),
+        help="Citation graph direction when --include-relations is set",
+    )
+    verify_parser.add_argument(
+        "--depth",
+        type=int,
+        default=1,
+        choices=(1, 2),
+        help="Citation expansion depth (1 or 2)",
+    )
+    verify_parser.add_argument(
+        "--rows",
+        type=int,
+        default=20,
+        help="Maximum neighbors per source and direction (1-100)",
+    )
+    verify_parser.add_argument(
+        "--relation-sources",
+        help="Comma-separated sources for citation graph expansion",
+    )
     subparsers.add_parser(
         "preflight",
         help="Check academic source connectivity",
@@ -163,6 +203,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             rows=args.rows,
             entity_type=args.entity_type,
             enrich=_csv(args.enrich),
+            filters=_search_filters(args) or None,
             ranking=args.ranking,
         )
         if translation_meta is not None:
@@ -177,13 +218,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "verify":
         from .server import get_paper_by_id
 
-        return _print_json(
-            get_paper_by_id(
-                args.id,
-                id_type=args.id_type,
-                expected=_expected_metadata(args) or None,
+        verify_kwargs: dict[str, Any] = {
+            "id_type": args.id_type,
+            "expected": _expected_metadata(args) or None,
+        }
+        if args.include_relations:
+            verify_kwargs.update(
+                {
+                    "include_relations": True,
+                    "relation": args.relation,
+                    "depth": args.depth,
+                    "rows": args.rows,
+                    "relation_sources": _csv(args.relation_sources),
+                }
             )
-        )
+        return _print_json(get_paper_by_id(args.id, **verify_kwargs))
     if args.command == "workflow" and args.workflow_command == "run":
         from .relay import OpenAICompatibleRelay
         from .workflow import WorkflowRunner, WorkflowSpec
@@ -208,6 +257,25 @@ def _csv(value: str | None) -> list[str] | None:
         return None
     items = [item.strip() for item in value.split(",") if item.strip()]
     return items or None
+
+
+def _search_filters(args: Namespace) -> dict[str, Any]:
+    filters: dict[str, Any] = {}
+    if getattr(args, "date_from", None):
+        filters["date_from"] = args.date_from
+    if getattr(args, "date_to", None):
+        filters["date_to"] = args.date_to
+    if getattr(args, "author", None):
+        filters["author"] = args.author
+    if getattr(args, "language", None):
+        filters["language"] = args.language
+    doc_types = _csv(getattr(args, "document_type", None))
+    if doc_types:
+        filters["document_type"] = doc_types
+    identifiers = _csv(getattr(args, "identifiers", None))
+    if identifiers:
+        filters["identifiers"] = identifiers
+    return filters
 
 
 def _expected_metadata(args: Namespace) -> dict[str, Any]:

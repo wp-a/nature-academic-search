@@ -9,9 +9,10 @@
 
 ## Install from PyPI
 
-Use `0.3.1` or newer for CLI `search` / `verify`, automatic workflow verification,
-and screening-aware export. The package and this repository's plugin runtime pin
-are synchronized at `0.3.1`. PyPI `0.3.0` does not include the two CLI commands or
+Use `0.3.2` or newer for CLI `search` (including `--translate` and filters),
+`verify` (including `--include-relations`), automatic workflow verification,
+BibTeX/RIS export, and batched screening. The package and this repository's plugin runtime pin
+are synchronized at `0.3.2`. PyPI `0.3.0` does not include the two CLI commands or
 the workflow fixes. `uv tool upgrade nature-academic-search` upgrades the CLI;
 plugin users must also update the plugin to change its pinned runtime.
 
@@ -170,7 +171,7 @@ claude mcp get nature-academic-search
 Start a new Codex task or Claude Code session after installing or updating a
 plugin so the client reloads skills and MCP tools.
 
-For a plugin-only install, run `uvx --from nature-academic-search==0.3.1 nature-academic-search preflight`.
+For a plugin-only install, run `uvx --from nature-academic-search==0.3.2 nature-academic-search preflight`.
 Preflight checks the source endpoints. To verify that the client has loaded its tools,
 run the [DOI example](../README.md#快速开始) in a fresh session and inspect its MCP call.
 
