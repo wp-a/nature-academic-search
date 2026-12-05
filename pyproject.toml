@@ -4,35 +4,56 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nature-academic-search"
-version = "0.3.2"
-description = "Academic Paper Search for Codex, Claude Code, and DeepSeek Harness with verified multi-source literature, citation graphs, and trial workflows"
+version = "0.3.3"
+description = "Academic Paper Search — MCP Server & Agent Skill for Codex, Claude Code, Cursor, and DeepSeek Harness with verified PubMed/MeSH, CrossRef, OpenAlex, arXiv & ClinicalTrials.gov search, citation graphs, and Zotero/BibTeX export"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "wp-a" }]
 license = { file = "LICENSE" }
 keywords = [
   "academic-search",
+  "agent-skills",
   "arxiv",
+  "bibtex",
   "citation",
   "citation-graph",
+  "citation-verification",
+  "claude-code",
+  "clinicaltrials",
+  "codex",
   "crossref",
+  "cursor",
+  "europe-pmc",
+  "hallucination-detection",
   "literature-review",
   "mcp",
+  "mcp-server",
+  "mesh",
   "openalex",
   "pubmed",
   "research-workflow",
+  "ris",
+  "semantic-scholar",
+  "systematic-review",
+  "zotero",
 ]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Environment :: Console",
+  "Intended Audience :: Education",
+  "Intended Audience :: Healthcare Industry",
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: MIT License",
+  "Natural Language :: Chinese (Simplified)",
+  "Natural Language :: English",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
   "Topic :: Scientific/Engineering :: Information Analysis",
+  "Topic :: Text Processing :: Markup :: LaTeX",
 ]
 dependencies = [
   "mcp>=1.27,<2",
@@ -56,8 +77,13 @@ nature-academic-search-mcp = "nature_academic_search.server:main"
 
 [project.urls]
 Homepage = "https://github.com/wp-a/nature-academic-search"
-Issues = "https://github.com/wp-a/nature-academic-search/issues"
+Documentation = "https://github.com/wp-a/nature-academic-search#readme"
 Repository = "https://github.com/wp-a/nature-academic-search"
+Changelog = "https://github.com/wp-a/nature-academic-search/releases"
+Issues = "https://github.com/wp-a/nature-academic-search/issues"
+"Blog & Tutorials" = "https://www.wpironman.top/2026/07/academic-paper-search-reproducible-literature-search/"
+"WPIRONMAN AI Gateway" = "https://api.wpironman.top"
+"WPIRONMAN Chat" = "https://chat.wpironman.top"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nature_academic_search"]

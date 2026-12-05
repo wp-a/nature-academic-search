@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "Academic Paper Search: Evidence-Preserving Multi-Source Literature Search and Citation Verification for AI Agents"
+message: "If you use Academic Paper Search in your research or workflow, please cite it using the metadata below."
+type: software
+authors:
+  - alias: "wp-a"
+    website: "https://www.wpironman.top"
+repository-code: "https://github.com/wp-a/nature-academic-search"
+url: "https://www.wpironman.top/2026/07/academic-paper-search-reproducible-literature-search/"
+license: MIT
+version: "0.3.3"
+date-released: "2026-12-05"
+keywords:
+  - academic-search
+  - citation-verification
+  - citation-graph
+  - mcp-server
+  - agent-skills
+  - pubmed
+  - mesh
+  - crossref
+  - openalex
+  - arxiv
+  - systematic-review

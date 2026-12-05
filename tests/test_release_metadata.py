@@ -9,7 +9,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10
     import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE_VERSION = "0.3.2"
+RELEASE_VERSION = "0.3.3"
 DISPLAY_BRAND = "Academic Paper Search"
 TECHNICAL_ID = "nature-academic-search"
 
@@ -113,6 +113,20 @@ def test_readme_and_docs_expose_optional_relay_with_clear_boundaries() -> None:
     assert "ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1" in readme
     assert "https://api.wpironman.top" in installation
     assert "https://api.wpironman.top" in usage
+
+
+def test_bilingual_readme_and_citation_cff_stay_synchronized() -> None:
+    readme_zh = read("README.md")
+    readme_en = read("README.en.md")
+    citation_cff = read("CITATION.cff")
+
+    assert "[English](README.en.md)" in readme_zh
+    assert "[简体中文](README.md)" in readme_en
+    assert f"nature-academic-search=={RELEASE_VERSION}" in readme_zh
+    assert f"nature-academic-search=={RELEASE_VERSION}" in readme_en
+    assert "https://api.wpironman.top" in readme_en
+    assert "https://chat.wpironman.top" in readme_zh
+    assert f'version: "{RELEASE_VERSION}"' in citation_cff
 
 
 def test_community_growth_docs_track_discovery_instead_of_release_count() -> None:
