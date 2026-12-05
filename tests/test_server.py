@@ -468,3 +468,22 @@ def test_trial_registration_is_rejected_as_paper_citation() -> None:
         "source": "clinicaltrials_gov",
     }
     lookup.assert_not_called()
+
+
+def test_get_paper_by_id_maps_http_404_with_expected_to_not_found() -> None:
+    from nature_academic_search.errors import DataSourceError
+
+    server = load_server()
+    with patch.object(
+        server._crossref,
+        "get_by_doi",
+        side_effect=DataSourceError("crossref", "HTTP 404 from https://api.crossref.org/works/10.1038/fake"),
+    ):
+        result = json.loads(
+            server.get_paper_by_id(
+                "10.1038/fake",
+                expected={"title": "Fabricated paper", "year": 2024},
+            )
+        )
+
+    assert result["verification"]["status"] == "not_found"

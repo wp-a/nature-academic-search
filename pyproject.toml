@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nature-academic-search"
-version = "0.3.3"
+version = "0.3.4"
 description = "Academic Paper Search — MCP Server & Agent Skill for Codex, Claude Code, Cursor, and DeepSeek Harness with verified PubMed/MeSH, CrossRef, OpenAlex, arXiv & ClinicalTrials.gov search, citation graphs, and Zotero/BibTeX export"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -322,7 +322,9 @@ def get_paper_by_id(
             )
     except DataSourceError as exc:
         logger.error("get_paper_by_id failed: %s", exc)
-        if expected is not None and "not found" in str(exc).casefold():
+        if expected is not None and re.search(
+            r"\bnot found\b|\bHTTP 404\b", str(exc), re.IGNORECASE
+        ):
             return _json_ok(
                 {
                     "id": id,

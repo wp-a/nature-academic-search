@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Academic Paper Search — 5秒拦截AI幻觉参考文献实测对比">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="45%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#020617" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect width="1120" height="540" rx="18" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1120" height="5" rx="2.5" fill="url(#accentBar)"/>
+
+  <!-- Header -->
+  <rect x="32" y="24" width="12" height="12" rx="6" fill="#ef4444"/>
+  <rect x="50" y="24" width="12" height="12" rx="6" fill="#f59e0b"/>
+  <rect x="68" y="24" width="12" height="12" rx="6" fill="#10b981"/>
+  <text x="96" y="35" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" letter-spacing="0.5">ACADEMIC PAPER SEARCH v0.3.4 · 投稿前参考文献防幻觉审计实测 (LIVE API AUDIT)</text>
+  <rect x="920" y="18" width="168" height="24" rx="12" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
+  <text x="1004" y="34" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700">ZERO HALLUCINATION</text>
+
+  <!-- Left Column: Unverified LLM Draft -->
+  <g filter="url(#cardShadow)">
+    <rect x="32" y="58" width="496" height="422" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2"/>
+  </g>
+  <text x="54" y="88" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16" font-weight="700">📄 大模型初稿给出的 4 条参考文献（肉眼极难分辨真伪）</text>
+  <line x1="52" y1="102" x2="508" y2="102" stroke="#334155" stroke-width="1"/>
+
+  <!-- Draft Item 1 -->
+  <rect x="50" y="116" width="460" height="78" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+  <text x="64" y="137" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">[1] Smith et al. (2024). Nature.</text>
+  <text x="64" y="156" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">"Large language models for clinical diagnosis."</text>
+  <text x="64" y="176" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">DOI: 10.1038/nature14539  ← 链接甚至能正常打开 (HTTP 200)！</text>
+
+  <!-- Draft Item 2 -->
+  <rect x="50" y="206" width="460" height="78" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+  <text x="64" y="227" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">[2] Chen et al. (2024). Nature Medicine.</text>
+  <text x="64" y="246" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">"Synthetic clinical foundation models for triage."</text>
+  <text x="64" y="266" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">DOI: 10.1038/s41591-024-99999-z  ← 编码格式逼真的高仿号</text>
+
+  <!-- Draft Item 3 -->
+  <rect x="50" y="296" width="460" height="78" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+  <text x="64" y="317" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">[3] Vaswani et al. (2017). Nature.</text>
+  <text x="64" y="336" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">"Attention Is All You Need."</text>
+  <text x="64" y="356" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">arXiv: 1706.03762  ← 把预印本/会议论文偷偷包装成顶刊正刊</text>
+
+  <!-- Draft Item 4 -->
+  <rect x="50" y="386" width="460" height="78" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+  <text x="64" y="407" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">[4] Kung et al. (2023). PLOS Digital Health.</text>
+  <text x="64" y="426" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">"Performance of ChatGPT on USMLE: Potential for AI-assisted..."</text>
+  <text x="64" y="446" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">DOI: 10.1371/journal.pdig.0000198  ← 待核验真实候选论文</text>
+
+  <!-- Center Arrow -->
+  <circle cx="560" cy="269" r="20" fill="#3b82f6"/>
+  <text x="560" y="275" text-anchor="middle" fill="#ffffff" font-family="-apple-system, sans-serif" font-size="18" font-weight="800">→</text>
+
+  <!-- Right Column: Audited Verdicts -->
+  <g filter="url(#cardShadow)">
+    <rect x="592" y="58" width="496" height="422" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
+  </g>
+  <text x="614" y="88" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="16" font-weight="700">🛡️ get_paper_by_id + expected 逐字段权威回查结果</text>
+  <line x1="612" y1="102" x2="1068" y2="102" stroke="#334155" stroke-width="1"/>
+
+  <!-- Verdict 1: MISMATCH -->
+  <rect x="610" y="116" width="460" height="78" rx="8" fill="#450a0a" fill-opacity="0.55" stroke="#ef4444" stroke-width="1.3"/>
+  <rect x="622" y="126" width="92" height="20" rx="4" fill="#dc2626"/>
+  <text x="668" y="140" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800">MISMATCH</text>
+  <text x="724" y="140" fill="#fca5a5" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12.5" font-weight="700">拦截“真 DOI 配假文”张冠李戴！</text>
+  <text x="622" y="161" fill="#fecaca" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">CrossRef 实测真身：Yann LeCun et al. (2015) 《Deep learning》</text>
+  <text x="622" y="180" fill="#f87171" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">title ✗ · authors ✗ · year (2024≠2015) ✗ → 禁止导出</text>
+
+  <!-- Verdict 2: NOT_FOUND -->
+  <rect x="610" y="206" width="460" height="78" rx="8" fill="#431407" fill-opacity="0.6" stroke="#f97316" stroke-width="1.3"/>
+  <rect x="622" y="216" width="98" height="20" rx="4" fill="#ea580c"/>
+  <text x="671" y="230" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800">NOT_FOUND</text>
+  <text x="730" y="230" fill="#fdba74" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12.5" font-weight="700">拦截大模型凭空捏造的幽灵 DOI！</text>
+  <text x="622" y="251" fill="#fed7aa" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">CrossRef 官方注册库明确返回 HTTP 404（该 DOI 从未注册）</text>
+  <text x="622" y="270" fill="#fb923c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">verification.status = "not_found" → 单独列入异常清单</text>
+
+  <!-- Verdict 3: MANUAL_NEEDED -->
+  <rect x="610" y="296" width="460" height="78" rx="8" fill="#422006" fill-opacity="0.55" stroke="#eab308" stroke-width="1.3"/>
+  <rect x="622" y="306" width="124" height="20" rx="4" fill="#ca8a04"/>
+  <text x="684" y="320" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800">MANUAL_NEEDED</text>
+  <text x="756" y="320" fill="#fde047" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12.5" font-weight="700">识破“预印本伪装顶刊正刊”！</text>
+  <text x="622" y="341" fill="#fef08a" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">arXiv 元数据核对题名/作者/2017吻合，但无 Nature 期刊出版记录</text>
+  <text x="622" y="360" fill="#facc15" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">title ✓ · authors ✓ · journal: missing → 转人工复核版本</text>
+
+  <!-- Verdict 4: VERIFIED -->
+  <rect x="610" y="386" width="460" height="78" rx="8" fill="#064e3b" fill-opacity="0.55" stroke="#10b981" stroke-width="1.4"/>
+  <rect x="622" y="396" width="90" height="20" rx="4" fill="#059669"/>
+  <text x="667" y="410" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800">VERIFIED</text>
+  <text x="722" y="410" fill="#6ee7b7" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12.5" font-weight="700">四项核心元数据全绿通过 → 自动导出！</text>
+  <text x="622" y="431" fill="#d1fae5" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">Tiffany H. Kung et al. (2023) · PLOS Digital Health · PMID 36812645</text>
+  <text x="622" y="450" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">title ✓ · authors ✓ · year ✓ · journal ✓ → 写入 references.bib / .ris</text>
+
+  <!-- Bottom Bar -->
+  <text x="36" y="514" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="12.5">权威直连：CrossRef · PubMed / MeSH · OpenAlex · Europe PMC · arXiv · Semantic Scholar · ClinicalTrials.gov</text>
+  <text x="1084" y="514" text-anchor="end" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">github.com/wp-a/nature-academic-search</text>
+</svg>
