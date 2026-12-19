@@ -520,3 +520,41 @@ def test_workflow_exports_bibtex_when_requested_in_outputs(tmp_path: Path) -> No
     assert "@article{lecun2015deep," in bib
     assert r"Deep learning \& representation\_learning" in bib
     assert "author = {Yann LeCun and Yoshua Bengio}" in bib
+
+
+@pytest.mark.parametrize(
+    ("resolved_arxiv", "status", "export_eprint"),
+    [
+        (None, "verified", False),
+        ("2401.12345", "verified", True),
+        ("2401.67890", "mismatch", False),
+    ],
+)
+def test_bibtex_only_exports_a_matched_arxiv_id(
+    tmp_path: Path, resolved_arxiv: str | None, status: str, export_eprint: bool,
+) -> None:
+    record = {"doi": "10.1000/merged", "title": "Merged record", "arxiv_id": "2401.12345"}
+    actual = {"doi": record["doi"], "title": record["title"]}
+    if resolved_arxiv:
+        actual["arxiv_id"] = resolved_arxiv
+    workflow = spec(
+        steps=["search", "verify", "export"],
+        outputs=["results.json", "verification.json", "references.bib"],
+        verification={"include_statuses": ["verified", "mismatch"]},
+    )
+    WorkflowRunner(
+        search_fn=lambda _: {"results": [record]}, lookup_fn=lambda *_: actual,
+    ).run(workflow, tmp_path, approve=True)
+
+    checked = json.loads((tmp_path / "verification.json").read_text())[0]
+    assert checked["status"] == status
+    assert checked["unchecked_identifiers"] == ([] if resolved_arxiv else ["arxiv_id"])
+    assert json.loads((tmp_path / "results.json").read_text())["results"] == [record]
+    bib = (tmp_path / "references.bib").read_text()
+    assert "doi = {10.1000/merged}" in bib
+    if export_eprint:
+        assert "eprint = {2401.12345}" in bib
+        assert "archiveprefix = {arXiv}" in bib
+    else:
+        assert "eprint" not in bib
+        assert "archiveprefix" not in bib

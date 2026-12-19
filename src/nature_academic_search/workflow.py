@@ -734,7 +734,7 @@ def _included_records(
 
 def _export_record(record: Mapping[str, Any], checked: Mapping[str, Any]) -> dict[str, Any]:
     output = dict(record)
-    for identifier in ("doi", "pmid"):
+    for identifier in ("doi", "pmid", "arxiv_id"):
         if checked.get("fields", {}).get(identifier, {}).get("status") != "match":
             output.pop(identifier, None)
     authors = output.get("authors")
