@@ -1,116 +1,71 @@
 # Academic Paper Search
 
-**Evidence-Preserving Academic Literature Search, Hallucinated Citation Verification, and Citation Graph MCP Server + Agent Skill + CLI**
+[![CI](https://github.com/wp-a/nature-academic-search/actions/workflows/ci.yml/badge.svg)](https://github.com/wp-a/nature-academic-search/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/nature-academic-search.svg)](https://pypi.org/project/nature-academic-search/) [![Python](https://img.shields.io/pypi/pyversions/nature-academic-search.svg)](https://pypi.org/project/nature-academic-search/) [![MIT](https://img.shields.io/badge/license-MIT-19765f)](LICENSE)
 
-Search scholarly publications and clinical trials across **CrossRef, PubMed, arXiv, OpenAlex, Europe PMC, Semantic Scholar, and ClinicalTrials.gov**, validate official **NCBI MeSH** descriptors, catch hallucinated or hijacked AI citations field by field, and export verified records to **Zotero, EndNote, and Overleaf (RIS, BibTeX, NBIB, ENW)**.
+[简体中文](README.md) · **English** · [Quick start](#quick-start) · [Install](#install) · [Search and export](#search-and-export) · [Verification results](#verification-results)
 
-[![CI](https://github.com/wp-a/nature-academic-search/actions/workflows/ci.yml/badge.svg)](https://github.com/wp-a/nature-academic-search/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/nature-academic-search.svg)](https://pypi.org/project/nature-academic-search/) [![Downloads](https://img.shields.io/pypi/dm/nature-academic-search.svg)](https://pypi.org/project/nature-academic-search/) [![Python](https://img.shields.io/pypi/pyversions/nature-academic-search.svg)](https://pypi.org/project/nature-academic-search/) [![License](https://img.shields.io/github/license/wp-a/nature-academic-search.svg)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/wp-a/nature-academic-search?style=social)](https://github.com/wp-a/nature-academic-search/stargazers)
+**Does that DOI point to the paper you meant to cite?** Search multiple scholarly databases, check references field by field, follow citation links and export records to Zotero, EndNote or Overleaf. Use an agent skill, an MCP server or the standalone CLI.
 
-[简体中文](README.md) · **English** · [Live Showcases](#three-live-research-showcases) · [30-Second Install](#30-second-installation) · [CLI & Workflows](#standalone-cli--yaml-workflows) · [Optional AI Gateway](#optional-llm-gateway-wpironman-ai) · [Documentation](#documentation)
+<picture>
+  <source media="(min-width: 1px)" srcset="docs/assets/hero-audit-showcase-en.svg">
+  <img width="100%" src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/hero-audit-showcase-en.svg" alt="Deliberately mismatched citation: the journal matches, but Crossref returns Deep learning, published in 2015, for DOI 10.1038/nature14539.">
+</picture>
 
-> 🚀 **Optional Companion Model Service: [WPIRONMAN AI Gateway](https://api.wpironman.top) · [WPIRONMAN Chat Workbench](https://chat.wpironman.top)**
-> Need a unified OpenAI-compatible API endpoint (`responses` & `chat/completions`) for Codex, Claude Code, Cursor, or automated workflow screening and multilingual query translation? Manage keys and quotas in one console. *Strictly optional model layer — never treated as a scholarly source; all academic searches and verifications work standalone.*
+**Two real papers can make one bad citation.** This example deliberately pairs the title and year of *Attention Is All You Need* with the [DOI for *Deep learning*](https://doi.org/10.1038/nature14539). A link checker would miss the error.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/hero-audit-showcase-en.svg" width="100%" alt="Academic Paper Search Pre-Submission Bibliography Audit: Catching hijacked DOIs, phantom DOIs, and preprints disguised as peer-reviewed journal articles">
-</p>
+## Quick start
 
----
+With Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/), run this in a terminal. No model key is needed. The optional [WPIRONMAN AI gateway](https://api.wpironman.top) rewrites queries and screens abstracts; it is not a scholarly source.
 
-## Why Researchers Use Academic Paper Search
-
-Asking a general-purpose LLM for "10 recent peer-reviewed citations" often creates subtle bibliography disasters — **worst of all, a real DOI that resolves `HTTP 200` but belongs to an entirely different paper.**
-
-| Failure Mode | Generic LLM Prompting | Academic Paper Search |
-|---|---|---|
-| **Hijacked / Phantom DOIs** | Pairs a real DOI with a fabricated title/year, or invents realistic-looking dead DOIs | Queries authoritative registries and compares title, authors, year & journal (`verified`, `mismatch`, `not_found`) |
-| **Preprint Laundering** | Cites unrefereed `arXiv` preprints as *Nature* or *NEJM* journal articles | Separates preprints from peer-reviewed articles; flags missing journal metadata as `manual_needed` |
-| **Guessed MeSH & Trial Confusion** | Guesses PubMed keywords; mixes uncompleted trial registrations with published outcomes | Validates official **NCBI MeSH** UIs (`lookup_mesh`) and isolates `ClinicalTrials.gov` under `entity_type="trial"` |
-| **Unreproducible Exports** | Manual copy-paste with silent omissions when an API rate-limits | Preserves `search_run` provenance & partial-failure diagnostics; exports **only verified** records to **`.bib` / `.ris`** |
-
-Works with **Codex CLI / Desktop**, **Claude Code**, **DeepSeek Harness**, **Cursor**, **Windsurf**, **Claude Desktop**, **Cline**, **Cherry Studio**, and any standard MCP (`stdio`) client.
-
----
-
-## Three Live Research Showcases
-
-Every output below comes directly from live `nature-academic-search` queries against public scholarly registries.
-
-### 🔥 Showcase 1: Pre-Submission Audit — Catching 3 Subtle AI Citation Tricks in 5 Seconds
-
-Paste a draft bibliography straight into your MCP-enabled agent:
-
-```text
-Use nature-academic-search to audit these 4 references. Resolve each DOI or arXiv ID,
-compare title, first author, year, and journal field by field, and group by verification status:
-
-[1] Smith et al. (2024). Large language models for clinical diagnosis. Nature. DOI: 10.1038/nature14539
-[2] Chen et al. (2024). Synthetic clinical foundation models for triage. Nature Medicine. DOI: 10.1038/s41591-024-99999-z
-[3] Vaswani et al. (2017). Attention Is All You Need. Nature. arXiv:1706.03762
-[4] Kung et al. (2023). Performance of ChatGPT on USMLE: Potential for AI-assisted medical education using large language models. PLOS Digital Health. DOI: 10.1371/journal.pdig.0000198
+```bash
+uvx nature-academic-search verify 10.1038/nature14539 \
+  --expected-title "Attention Is All You Need" \
+  --expected-year 2017 --expected-journal Nature
 ```
 
-**Live Field-by-Field Audit Verdict:**
+| Field | Supplied citation | Crossref record | Result |
+| --- | --- | --- | --- |
+| Title | Attention Is All You Need | **Deep learning** | `mismatch` |
+| Year | 2017 | **2015** | `mismatch` |
+| Journal | Nature | Nature | `match` |
 
-| Ref | Hallucination Pattern | Verdict | Registry Ground Truth | Export Action |
-|---|---|---|---|---|
-| `[1]` | **Hijacked Real DOI** | 🔴 `mismatch` | DOI resolves, but CrossRef shows **Yann LeCun et al. (2015) *Deep learning*** (`title` ✗ · `authors` ✗ · `year: 2024≠2015` ✗) | 🚫 **Blocked** |
-| `[2]` | **Phantom Realistic DOI** | ⛔ `not_found` | Valid *Nature Medicine* prefix, but CrossRef returns `HTTP 404` (never registered) | 🚫 **Blocked** |
-| `[3]` | **Preprint Cited as *Nature*** | 🟡 `manual_needed` | arXiv confirms title / `Vaswani` / `2017`, but `journal: missing` (not a *Nature* article) | ⚠️ **Held for review** |
-| `[4]` | **Genuine Peer-Reviewed Study** | 🟢 `verified` | CrossRef corroborates title, `Tiffany H. Kung`, `2023`, and `PLOS Digital Health` | ✅ **Exported to `.bib` / `.ris`** |
+**Read `verification.status` in the JSON.** This example returns `mismatch`. Change the title to `Deep learning` and the year to `2015` and the same DOI returns `verified`. Before editing your bibliography, check which paper the sentence actually refers to.
 
----
+<details>
+<summary>Inspect the verification object returned by the CLI</summary>
 
-### 🧬 Showcase 2: Topic Scoping → Official MeSH Validation → Ready-to-Cite Overleaf BibTeX
+```json
+{
+  "status": "mismatch",
+  "fields": {
+    "title": {
+      "status": "mismatch",
+      "expected": "Attention Is All You Need",
+      "actual": "Deep learning"
+    },
+    "year": {
+      "status": "mismatch",
+      "expected": 2017,
+      "actual": 2015
+    },
+    "journal": {
+      "status": "match"
+    }
+  },
+  "method": "identifier_lookup"
+}
+```
 
-1. **Official NCBI MeSH Lookup (`lookup_mesh`)**: Instead of guessing PubMed tags, resolves `Artificial Intelligence [D001185]`, `Generative Artificial Intelligence [D000098842]`, and `Education, Medical [D004501]`:
-   ```text
-   ("Artificial Intelligence"[MeSH Terms] OR "Generative Artificial Intelligence"[MeSH Terms])
-   AND "Education, Medical"[MeSH Terms]
-   ```
-2. **Multi-Source Deduplication & Fault Isolation**: Merges CrossRef, OpenAlex, and Europe PMC hits by strong identifiers (`DOI: 10.1371/journal.pdig.0000198` + `PMID: 36812645` + `OpenAlex: W4319662928` + JATS-cleaned abstract), while recording any rate-limited source in `errors` instead of failing silently.
-3. **Drop-In Overleaf `references.bib` / Zotero `references.ris`** (LaTeX special characters automatically escaped):
-   ```bibtex
-   @article{kung2023performance,
-     title = {Performance of ChatGPT on USMLE: Potential for AI-assisted medical education using large language models},
-     author = {Tiffany H. Kung and Morgan Cheatham and Arielle Medenilla and Victor Tseng},
-     journal = {PLOS Digital Health},
-     year = {2023},
-     doi = {10.1371/journal.pdig.0000198},
-     url = {https://doi.org/10.1371/journal.pdig.0000198},
-     pmid = {36812645}
-   }
-   ```
+Passing an ID alone retrieves a record. Supply `--expected-*` fields to compare it with your draft. A successful command can still report a mismatch.
 
----
+</details>
 
-### 🕸️ Showcase 3: 1-Hop Citation Graph Snowballing + ClinicalTrials.gov Separation
+## Install
 
-- **Bidirectional Citation Neighborhood (`include_relations=true`)**: Expands `10.1371/journal.pdig.0000198` into unified `citing → cited` edges — surfacing foundational `references` (e.g., `PMID: 21686208` with open-access PMC link `PMC3116346`) and downstream `cited_by` studies (`10.1145/3641289`, `observed_by: ["openalex"]`).
-- **Strict Trial / Publication Separation (`entity_type="trial"`)**: Querying `"CRISPR sickle cell disease"` retrieves live `ClinicalTrials.gov` registrations such as **`NCT06300723`** (*BRL-101 CRISPR/Cas9-edited Autologous CD34+ HSPCs*) and **`NCT06363760`** (*Editas Medicine EDIT-301 Long-Term Follow-Up*, enrollment `54`, `ENROLLING_BY_INVITATION`) — keeping trial registry status strictly separate from peer-reviewed clinical outcomes.
+Choose one interface. For PubMed or MeSH requests, set `PUBMED_EMAIL` to a real contact address in your client’s environment.
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <a href="docs/examples/topic-scoping.md"><img src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/academic-search-topic-scoping.png" width="300" alt="Multi-source topic scoping with per-source status"></a><br>
-      <a href="docs/examples/topic-scoping.md"><strong>Topic Scoping Record</strong></a>
-    </td>
-    <td align="center" width="33%">
-      <a href="docs/examples/citation-verification.md"><img src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/academic-search-citation-verification.png" width="300" alt="Field-level citation verification catching DOI mismatch"></a><br>
-      <a href="docs/examples/citation-verification.md"><strong>Citation Audit Record</strong></a>
-    </td>
-    <td align="center" width="33%">
-      <a href="docs/examples/pubmed-mesh.md"><img src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/academic-search-pubmed-mesh.png" width="300" alt="PubMed MeSH descriptor lookup and query construction"></a><br>
-      <a href="docs/examples/pubmed-mesh.md"><strong>PubMed / MeSH Record</strong></a>
-    </td>
-  </tr>
-</table>
-
----
-
-## 30-Second Installation
-
-Requires Python 3.10+ and [`uv`](https://docs.astral.sh/uv/getting-started/installation/). Set `export PUBMED_EMAIL=researcher@example.com` for NCBI PubMed / MeSH requests.
+<details>
+<summary><strong>Codex / Claude Code</strong> · Install the skill and MCP server</summary>
 
 **Codex**
 
@@ -126,7 +81,14 @@ claude plugin marketplace add wp-a/nature-academic-search
 claude plugin install nature-academic-search@wp-a-academic-tools
 ```
 
-**Cursor / Claude Desktop / Windsurf / Cline / Cherry Studio (`mcpServers`)**
+Your client must be able to find `uvx`. If the pinned package is unavailable, follow the [source installation instructions](docs/installation.md).
+
+</details>
+
+<details>
+<summary><strong>Cursor / Claude Desktop and other MCP clients</strong> · Configure stdio</summary>
+
+Merge this entry into your client’s `mcpServers` and replace the sample email. The version matches the plugin configuration in this repository.
 
 ```json
 {
@@ -134,59 +96,123 @@ claude plugin install nature-academic-search@wp-a-academic-tools
     "nature-academic-search": {
       "command": "uvx",
       "args": ["--from", "nature-academic-search==0.3.5", "nature-academic-search-mcp"],
-      "env": {
-        "PUBMED_EMAIL": "researcher@example.com"
-      }
+      "env": { "PUBMED_EMAIL": "researcher@example.com" }
     }
   }
 }
 ```
 
----
+The [four MCP tools](docs/usage.md) are `search_papers` for discovery, `get_paper_by_id` for retrieval, verification and graphs, `lookup_mesh` for subject headings, and `get_citation` for formatting.
 
-## Standalone CLI & YAML Workflows
+</details>
+
+<details>
+<summary><strong>Terminal / Python projects</strong> · Install the standalone CLI</summary>
 
 ```bash
 uv tool install nature-academic-search
-
-# Connectivity check across all 7 scholarly APIs + optional LLM relay
+nature-academic-search --version
 nature-academic-search preflight
-
-# Field-level citation verification & 1-hop citation graph
-nature-academic-search verify 10.1038/nature14539 \
-  --expected-title "Large language models for clinical diagnosis" \
-  --expected-authors "Smith" --expected-year 2024 --expected-journal "Nature"
-nature-academic-search verify 10.1371/journal.pdig.0000198 --include-relations --relation both --rows 10
-
-# Auditable literature review workflow (exports verified RIS & BibTeX)
-nature-academic-search workflow run --file review.yml --output workflow-artifacts/run-01 --approve
 ```
 
-**Scope Disclosure:** Does **not** connect to Google Scholar, Web of Science, Scopus, Embase, CNKI, or Wanfang. Supplement with institutional databases when conducting formal PRISMA systematic reviews.
+For one-off commands, use `uvx` as in the quick start. [More installation options](docs/installation.md) · [DeepSeek Harness](https://github.com/wp-a/dsh-academic-paper-search)
 
----
+</details>
 
-## Optional LLM Gateway: WPIRONMAN AI
+**Try this in your agent:**
 
-Configure **[WPIRONMAN AI Gateway](https://api.wpironman.top)** to unlock **automatic CJK/natural-language query translation** (`search --translate` & YAML workflows) and **batched abstract screening** (`screen`), or use the same API key across Codex, Claude Code, and Cursor:
+```text
+Use $nature-academic-search to check my references.
+Flag conflicting titles, authors, years, venues and identifiers.
+Report any retraction signals and their sources.
+For entries without DOIs, find candidates and look them up by ID.
+Separate ambiguous records. Export only verified papers to BibTeX.
+```
+
+## Search and export
+
+**Start by checking which sources actually responded.** This example requests up to three records each from Crossref and OpenAlex.
+
+```bash
+uvx nature-academic-search search "retrieval augmented generation" \
+  --sources crossref,openalex --rows 3
+```
+
+Inspect `sources_succeeded`, `sources_skipped` and `errors` before reading the shortlist. Save `search_run` alongside your results to preserve the query, record counts before and after deduplication, and a result fingerprint.
+
+| Goal | Start here | What to inspect |
+| --- | --- | --- |
+| Scope a topic | [Multi-source search](docs/examples/topic-scoping.md) | Record provenance, duplicates and conflicting fields |
+| Expand a reading list | [Citation graphs](docs/usage.md) | Which paper cites which, who reported the link and whether the graph was truncated |
+| Build a PubMed query | [MeSH example](docs/examples/pubmed-mesh.md) | Preferred headings, IDs and free-text alternatives |
+| Separate trials from publications | [Source guide](references/source-tiers.md) | Use `--entity-type trial` for registry records and keep NCT identifiers |
+| Import into Zotero, EndNote or Overleaf | [Citation formats](references/citation-files.md) | Workflows export RIS and BibTeX. The converter also supports NBIB and ENW. |
+
+<details>
+<summary><strong>Copy a YAML workflow: search, verify and export RIS and BibTeX</strong></summary>
+
+Save this as `review.yml`. These steps do not require a language model.
+
+```yaml
+workflow: literature-review
+question: "retrieval augmented generation"
+steps: [plan, search, verify, export]
+search:
+  entity_type: publication
+  sources: [crossref, openalex]
+  rows: 3
+outputs: [run.json, results.json, verification.json, references.ris, references.bib]
+```
+
+```bash
+uvx nature-academic-search workflow run --file review.yml --output review-01
+```
+
+The first run writes only `plan.json`. Review the question, sources and limits, then append `--approve` to run the plan. By default, only `verified` publications are exported. With `screen` enabled, each record also needs an explicit `include` decision. Inspect `results.json` and `verification.json` for records left out of the export.
+
+If you already have identifiers and only need to download or convert records, use `citation`. It does not compare them with your original references. [Workflow guide](references/search-workflows.md)
+
+</details>
+
+<details>
+<summary><strong>Which databases are covered?</strong></summary>
+
+The default publication sources are Crossref, PubMed, arXiv, OpenAlex and Europe PMC. Request Semantic Scholar explicitly if needed. ClinicalTrials.gov is queried separately for trial registrations. Keep preprints, trial records and published articles distinct.
+
+There are no connectors for Google Scholar, Web of Science, Scopus, Embase, CNKI or Wanfang. A failed or rate-limited source is a gap in coverage, not evidence that no relevant work exists.
+
+</details>
+
+## Verification results
+
+| `verification.status` | Meaning | Next step |
+| --- | --- | --- |
+| `verified` | The compared fields match. | Read the paper to confirm it supports the cited claim. |
+| `mismatch` | At least one field conflicts. | Compare `expected` with `actual` and identify the intended source. |
+| `manual_needed` | A field is missing or cannot be checked. | Consult the publisher’s record or add an identifier. |
+| `not_found` | The identifier lookup found no record. | Check the identifier, version and source before citing. |
+| `retracted` | A retraction, withdrawal or related notice was detected. | Inspect the notice and identify which article it concerns. |
+
+**A record can have a mismatch and a retraction signal.** In 0.3.5, `mismatch` takes precedence. Also check `verification.retracted` and any `retraction_details`. The absence of a flag does not rule out a retraction. [Field-by-field examples](docs/examples/citation-verification.md)
+
+<details>
+<summary><strong>Optional: query translation and abstract screening</strong></summary>
+
+Configure the [WPIRONMAN AI gateway](https://api.wpironman.top) to translate Chinese research questions into English queries with `search --translate`, or add `screen` to a workflow. Search, verification and export work independently.
 
 ```bash
 export ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1
-export ACADEMIC_SEARCH_LLM_API_KEY=your-relay-key
-export ACADEMIC_SEARCH_LLM_MODEL=your-model
 export ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http
-
-nature-academic-search search "生成式 AI 在医学教育中的应用与风险" --translate --rows 5
 ```
 
-- **Console:** [WPIRONMAN AI API Gateway](https://api.wpironman.top) · **Web Workbench:** [WPIRONMAN Chat](https://chat.wpironman.top)
+Set `ACADEMIC_SEARCH_LLM_API_KEY` and `ACADEMIC_SEARCH_LLM_MODEL` locally. Only send queries or abstracts you can share with the selected provider. [Configuration guide](docs/usage.md) · [WPIRONMAN Chat](https://chat.wpironman.top)
+
+</details>
 
 ---
 
-## Documentation
+[Installation](docs/installation.md) · [CLI and MCP](docs/usage.md) · [Skill](SKILL.md) · [Maintenance](docs/maintenance.md) · [Tutorial](https://www.wpironman.top/2026/07/academic-paper-search-reproducible-literature-search/) · [Report an issue](https://github.com/wp-a/nature-academic-search/issues)
 
-- [Installation & Client Setup](docs/installation.md) · [CLI & MCP Usage Guide](docs/usage.md) · [Agent Skill Instructions](SKILL.md) · [Maintenance Runbook](docs/maintenance.md)
+Academic Paper Search is distributed as `nature-academic-search`. It covers multiple disciplines and is not affiliated with Nature Portfolio.
 
-If Academic Paper Search saves you from a bad citation or streamlines your literature review, please give it a **⭐ [Star on GitHub](https://github.com/wp-a/nature-academic-search)**!
-
-[MIT License](LICENSE) · [简体中文文档](README.md) · [CITATION.cff](CITATION.cff) · [TensorBlock MCP Server Directory](https://tensorblock.co/mcp/servers/github-wp-a-nature-academic-search-24b4493d)
+[MIT License](LICENSE) · [Cite the project](CITATION.cff) · [TensorBlock MCP Server Directory](https://tensorblock.co/mcp/servers/github-wp-a-nature-academic-search-24b4493d)
