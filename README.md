@@ -6,6 +6,11 @@
 
 **查到论文，还要确认你引用的就是这一篇。** 用自然语言或命令行检索多个学术库，逐项核对参考文献，追踪上下游引文，再导出到 Zotero、EndNote 或 Overleaf。
 
+> [!TIP]
+> **🚀 [WPIRONMAN AI 中转站 · 获取 API Key](https://api.wpironman.top)　｜　[WPIRONMAN Chat · 打开在线工作台](https://chat.wpironman.top)**
+>
+> 用中文描述课题，让模型改写英文检索式、批量初筛摘要，或打开工作台直接读 PDF。中转是可选的模型服务，不是论文来源。[配置与实战教程 →](#wpironman-科研工作台)
+
 <picture>
   <source media="(min-width: 1px)" srcset="docs/assets/hero-audit-showcase.svg">
   <img width="100%" src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/hero-audit-showcase.svg" alt="引用核验示例：给 DOI 10.1038/nature14539 故意配错题名和年份。期刊 Nature 一致，Crossref 返回的却是 2015 年的 Deep learning。">
@@ -15,7 +20,7 @@
 
 ## 快速开始
 
-准备好 Python 3.10+ 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，就可以直接复现。无需模型密钥。[WPIRONMAN AI 中转](https://api.wpironman.top)可选，用于改写检索式和初筛摘要，不是论文来源。
+准备好 Python 3.10+ 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，就可以直接复现。基础检索、题录核验和导出无需模型密钥。
 
 ```bash
 uvx nature-academic-search verify 10.1038/nature14539 \
@@ -182,6 +187,23 @@ uvx nature-academic-search workflow run --file review.yml --output review-01
 
 </details>
 
+### 从一篇论文扩展到一组研究
+
+先用 DOI 找种子论文，再查它引用了谁、后来谁引用了它。下面请求两个方向、各来源每个方向最多 5 条，默认一跳：
+
+```bash
+uvx nature-academic-search verify 10.1038/nature14539 \
+  --include-relations --relation both --rows 5
+```
+
+在 `citation_graph.edges` 看引用方向和 `observed_by`，再看 `truncated` 和 `errors`。某个来源不提供被引数据，不能推断这篇论文没有被引用。
+
+### 三个真实案例
+
+| [开题检索](docs/examples/topic-scoping.md) | [引用核验](docs/examples/citation-verification.md) | [MeSH 主题词](docs/examples/pubmed-mesh.md) |
+| --- | --- | --- |
+| [![检索结果和来源状态](docs/assets/academic-search-topic-scoping.png)](docs/examples/topic-scoping.md) | [![DOI 和题名冲突记录](docs/assets/academic-search-citation-verification.png)](docs/examples/citation-verification.md) | [![MeSH 规范词与起始检索式](docs/assets/academic-search-pubmed-mesh.png)](docs/examples/pubmed-mesh.md) |
+
 ## 核验结果
 
 | `verification.status` | 含义 | 处理建议 |
@@ -194,19 +216,64 @@ uvx nature-academic-search workflow run --file review.yml --output review-01
 
 **字段冲突和撤稿信号可能同时出现。** 0.3.5 中，顶层状态优先显示 `mismatch`，还要看 `verification.retracted` 和可用的 `retraction_details`。未检出信号不代表所有来源都确认未撤稿。[查看逐条核验案例](docs/examples/citation-verification.md)
 
-<details>
-<summary><strong>可选：中文检索式改写与摘要初筛</strong></summary>
+## WPIRONMAN 科研工作台
 
-在 [WPIRONMAN AI 中转](https://api.wpironman.top) 配置模型后，可用 `search --translate` 将中文课题改写为英文查询，或在工作流中加入 `screen`。基础检索、字段核验与导出可独立运行。
+**手里只有一个中文课题，怎么把它变成一份可复查的文献清单？** 用 [WPIRONMAN AI 中转站](https://api.wpironman.top) 让模型改写查询、分批读摘要，再由学术数据库核对题录。拿到候选论文后，可以在 [WPIRONMAN Chat](https://chat.wpironman.top) 继续比较研究方法、审阅 PDF、整理综述提纲。
+
+### 接入中转站
+
+1. 打开 **[WPIRONMAN AI 控制台 →](https://api.wpironman.top)**，创建 API Key，选一个当前可用的模型，记下模型 ID。
+2. 在本地终端设置下面四项。若你还在编辑器里写论文，可在支持自定义 OpenAI 兼容端点的客户端里使用同一 Base URL，按模型选择相应协议。
+3. 运行示例，检查返回的 `query_translation.english_query` 和 `keywords`。如果返回了 `mesh_terms`，它们只是候选词，正式使用前还要用 `lookup_mesh` 核对。
 
 ```bash
 export ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1
+export ACADEMIC_SEARCH_LLM_API_KEY="替换为你的密钥"
+export ACADEMIC_SEARCH_LLM_MODEL="替换为模型ID"
 export ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http
+
+uvx nature-academic-search search "证据在长文本中的位置如何影响问答准确率" \
+  --translate --sources crossref,openalex --rows 5
 ```
 
-另在本地设置 `ACADEMIC_SEARCH_LLM_API_KEY` 和 `ACADEMIC_SEARCH_LLM_MODEL`。发送检索词或摘要前，请确认材料允许用于所选模型服务。[配置指南](docs/usage.md) · [WPIRONMAN Chat](https://chat.wpironman.top)
+### 批量初筛摘要
 
-</details>
+在上面的 `review.yml` 中替换 `question` 和 `steps`，新增 `screening`，保留原有的来源和导出设置：
+
+```yaml
+question: "证据在长文本中的位置如何影响问答准确率"
+steps: [plan, translate, search, verify, screen, export]
+screening:
+  batch_size: 15
+  include: "比较证据位置并报告问答指标的研究"
+  exclude: "只报告最大输入长度、没有位置对照的研究"
+```
+
+用新输出目录运行。打开 `screening.csv` 复核纳入、排除和待定记录，再对照 `verification.json` 查看字段冲突。启用初筛时，默认同时满足 `verified` 和 `include` 的论文才会导出。中转服务不可用时，待定记录不会被当作已通过。
+
+### 直接在浏览器里读论文
+
+**[打开 WPIRONMAN Chat →](https://chat.wpironman.top)**，选择支持文件的模型，上传允许分享的 PDF 或粘贴摘要。把下面这段话连同材料一起发过去：
+
+```text
+把这些研究整理成一张表：任务、模型、上下文长度、证据位置、
+控制变量、指标、限制。每项标出依据来自哪篇论文、哪一页或哪一句。
+没有报告的写“未报告”，不要从摘要猜测实验细节。
+最后指出，哪些研究能区分输入长度的影响和证据位置的影响？
+```
+
+[工作台使用指南](https://www.wpironman.top/2026/07/wpironman-chat-launch-guide/) · [中转配置与协议](docs/usage.md) · [用 AI Paper Writing 写相关工作](https://github.com/wp-a/ai-paper-writing)
+
+## 实战教程
+
+| 从哪里开始 | 能学到什么 |
+| --- | --- |
+| [开题检索](https://www.wpironman.top/2026/07/academic-search-topic-scoping-workflow/) | 从研究问题拆出关键词，保留每个来源的搜索记录 |
+| [识别 AI 错引](https://www.wpironman.top/2026/07/academic-search-hallucinated-citation-check/) | 用 DOI、PMID 回查题名、作者和出版年份 |
+| [PubMed 与 MeSH](https://www.wpironman.top/2026/07/pubmed-mesh-search-workflow/) | 把规范主题词和自由词组合成可复用的检索式 |
+| [可复现的综述工作流](https://www.wpironman.top/2026/07/academic-paper-search-reproducible-literature-search/) | 从初筛到题录导出，留存可供合作者复查的记录 |
+
+**继续使用 WPIRONMAN**　[获取 API Key](https://api.wpironman.top) · [打开在线工作台](https://chat.wpironman.top) · [更多科研 Skills](https://www.wpironman.top/skills/)
 
 ---
 

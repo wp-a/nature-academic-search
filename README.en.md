@@ -6,6 +6,11 @@
 
 **Does that DOI point to the paper you meant to cite?** Search multiple scholarly databases, check references field by field, follow citation links and export records to Zotero, EndNote or Overleaf. Use an agent skill, an MCP server or the standalone CLI.
 
+> [!TIP]
+> **🚀 [WPIRONMAN AI Gateway · Get an API key](https://api.wpironman.top)　｜　[WPIRONMAN Chat · Open the workspace](https://chat.wpironman.top)**
+>
+> Turn Chinese questions into English searches, screen abstracts in batches or read PDFs in your browser. The gateway is an optional model service, not a scholarly source. [Configuration and examples →](#wpironman-research-workspace)
+
 <picture>
   <source media="(min-width: 1px)" srcset="docs/assets/hero-audit-showcase-en.svg">
   <img width="100%" src="https://raw.githubusercontent.com/wp-a/nature-academic-search/main/docs/assets/hero-audit-showcase-en.svg" alt="Deliberately mismatched citation: the journal matches, but Crossref returns Deep learning, published in 2015, for DOI 10.1038/nature14539.">
@@ -15,7 +20,7 @@
 
 ## Quick start
 
-With Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/), run this in a terminal. No model key is needed. The optional [WPIRONMAN AI gateway](https://api.wpironman.top) rewrites queries and screens abstracts; it is not a scholarly source.
+With Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/), run this in a terminal. Basic search, verification and export need no model key.
 
 ```bash
 uvx nature-academic-search verify 10.1038/nature14539 \
@@ -183,6 +188,23 @@ There are no connectors for Google Scholar, Web of Science, Scopus, Embase, CNKI
 
 </details>
 
+### Build a reading list from one paper
+
+Start with a DOI, then ask for references and citing papers. This example follows one hop and requests up to five neighbors per source in each direction:
+
+```bash
+uvx nature-academic-search verify 10.1038/nature14539 \
+  --include-relations --relation both --rows 5
+```
+
+Read `citation_graph.edges` for direction and `observed_by` for provenance. Check `truncated` and `errors` before drawing conclusions. Missing coverage for incoming citations does not mean that a paper has never been cited.
+
+### Three worked examples
+
+| [Scope a topic](docs/examples/topic-scoping.md) | [Verify a citation](docs/examples/citation-verification.md) | [Look up MeSH terms](docs/examples/pubmed-mesh.md) |
+| --- | --- | --- |
+| [![Source coverage](docs/assets/academic-search-topic-scoping.png)](docs/examples/topic-scoping.md) | [![Title and DOI mismatch](docs/assets/academic-search-citation-verification.png)](docs/examples/citation-verification.md) | [![MeSH headings and query](docs/assets/academic-search-pubmed-mesh.png)](docs/examples/pubmed-mesh.md) |
+
 ## Verification results
 
 | `verification.status` | Meaning | Next step |
@@ -195,19 +217,66 @@ There are no connectors for Google Scholar, Web of Science, Scopus, Embase, CNKI
 
 **A record can have a mismatch and a retraction signal.** In 0.3.5, `mismatch` takes precedence. Also check `verification.retracted` and any `retraction_details`. The absence of a flag does not rule out a retraction. [Field-by-field examples](docs/examples/citation-verification.md)
 
-<details>
-<summary><strong>Optional: query translation and abstract screening</strong></summary>
+## WPIRONMAN research workspace
 
-Configure the [WPIRONMAN AI gateway](https://api.wpironman.top) to translate Chinese research questions into English queries with `search --translate`, or add `screen` to a workflow. Search, verification and export work independently.
+**Start with a research question in Chinese and end with a shortlist you can audit.** The [WPIRONMAN AI Gateway](https://api.wpironman.top) provides models for query rewriting and abstract screening. Scholarly databases supply the records. Open [WPIRONMAN Chat](https://chat.wpironman.top) to compare methods, read PDFs and outline the review.
+
+### Connect the gateway
+
+1. **[Open the WPIRONMAN console →](https://api.wpironman.top)** Create an API key, choose an available model and copy its ID.
+2. Set the four variables below in your local shell. If you also write in an editor, you can use the same base URL in a client that accepts custom OpenAI-compatible endpoints. Choose the protocol supported by your model and client.
+3. Run this example and inspect `query_translation.english_query` and `keywords`. Validate any suggested `mesh_terms` with `lookup_mesh` before using them.
 
 ```bash
 export ACADEMIC_SEARCH_LLM_BASE_URL=https://api.wpironman.top/v1
+export ACADEMIC_SEARCH_LLM_API_KEY="your-api-key"
+export ACADEMIC_SEARCH_LLM_MODEL="your-model-id"
 export ACADEMIC_SEARCH_LLM_PROTOCOL=responses_http
+
+uvx nature-academic-search search "证据在长文本中的位置如何影响问答准确率" \
+  --translate --sources crossref,openalex --rows 5
 ```
 
-Set `ACADEMIC_SEARCH_LLM_API_KEY` and `ACADEMIC_SEARCH_LLM_MODEL` locally. Only send queries or abstracts you can share with the selected provider. [Configuration guide](docs/usage.md) · [WPIRONMAN Chat](https://chat.wpironman.top)
+The query asks how the position of evidence in a long document affects question-answering accuracy.
 
-</details>
+### Screen abstracts in batches
+
+In the earlier `review.yml`, replace `question` and `steps`, then add the `screening` block below. Keep the source and output settings.
+
+```yaml
+question: "证据在长文本中的位置如何影响问答准确率"
+steps: [plan, translate, search, verify, screen, export]
+screening:
+  batch_size: 15
+  include: "Studies that vary evidence position and report QA metrics"
+  exclude: "Studies reporting only maximum length, with no position comparison"
+```
+
+Run the workflow in a fresh output directory. Review decisions in `screening.csv` and field conflicts in `verification.json`. With screening enabled, the default export requires both `verified` and `include`. Pending records stay out of the export if the gateway is unavailable.
+
+### Read the papers in your browser
+
+**[Open WPIRONMAN Chat →](https://chat.wpironman.top)** Choose a model that accepts files and attach PDFs or paste abstracts you can share. Try this prompt:
+
+```text
+Build a comparison table: task, model, context length, evidence position,
+controls, metrics and limitations. Cite the paper and page or sentence
+for each entry. Mark missing details as “not reported.”
+Which studies distinguish the effect of length from the effect of position?
+```
+
+[Workspace walkthrough](https://www.wpironman.top/2026/07/wpironman-chat-launch-guide/) · [Gateway configuration](docs/usage.md) · [Draft related work with AI Paper Writing](https://github.com/wp-a/ai-paper-writing)
+
+## Tutorials
+
+| Walkthrough | What you can reproduce |
+| --- | --- |
+| [Topic scoping](https://www.wpironman.top/2026/07/academic-search-topic-scoping-workflow/) | Break a question into search terms and record source coverage |
+| [Check AI-generated citations](https://www.wpironman.top/2026/07/academic-search-hallucinated-citation-check/) | Compare titles, authors and years against DOI or PMID records |
+| [PubMed and MeSH](https://www.wpironman.top/2026/07/pubmed-mesh-search-workflow/) | Combine controlled terminology with free text |
+| [Reproducible literature searches](https://www.wpironman.top/2026/07/academic-paper-search-reproducible-literature-search/) | Preserve an audit trail from discovery through export |
+
+**WPIRONMAN** · [Get an API key](https://api.wpironman.top) · [Chat workspace](https://chat.wpironman.top) · [More research skills](https://www.wpironman.top/skills/)
 
 ---
 
