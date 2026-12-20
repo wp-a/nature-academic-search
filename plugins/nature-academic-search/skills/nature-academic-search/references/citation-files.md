@@ -33,8 +33,9 @@ citation against `expected` fields. Verify intended references first with
 `get_paper_by_id(expected=...)` or CLI `verify`, then pass their identifiers here.
 Unprefixed input lines are PubMed text queries, not direct identifier lookups.
 
-Workflow `0.3.1` performs identifier-based verification automatically. RIS export
-defaults to `verified` publications. When the workflow includes `screen`, export
+Workflow `0.3.1+` performs identifier-based verification automatically. RIS/BibTeX export
+defaults strictly to `verified` publications (automatically blocking `retracted`, `mismatch`,
+`not_found`, and `manual_needed` records). When the workflow includes `screen`, export
 also requires an explicit `include` decision; excluded, pending, missing, invalid,
 or failed screening results remain in audit files. Use
 `steps: [plan, search, verify, export]` for verification-only export without a model.

@@ -140,3 +140,138 @@ def test_legacy_arxiv_id_normalizes_cleanly_in_verification() -> None:
     )
 
     assert result["status"] == "verified"
+
+
+def test_title_verification_handles_hyphens_compounds_and_possessives() -> None:
+    actual = {
+        "entity_type": "publication",
+        "title": "AI-assisted fine-tuning for Alzheimer\u2019s care",
+        "authors": ["Tiffany H. Kung"],
+        "year": 2023,
+    }
+
+    assert (
+        verify_record(
+            {"title": "AI assisted finetuning for Alzheimers care"},
+            actual,
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"title": "AI-assisted fine tuning for Alzheimer's care"},
+            actual,
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"title": "AI-assisted pre-training for Alzheimer's care"},
+            actual,
+        )["status"]
+        == "mismatch"
+    )
+
+
+def test_journal_verification_accepts_nlm_iso4_abbreviations_but_blocks_inflation() -> None:
+    assert (
+        verify_record(
+            {"journal": "Nat. Med."},
+            {"entity_type": "publication", "journal": "Nature Medicine"},
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"journal": "N. Engl. J. Med."},
+            {"entity_type": "publication", "journal": "The New England Journal of Medicine"},
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"journal": "NEJM"},
+            {"entity_type": "publication", "journal": "New England Journal of Medicine"},
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"journal": "Proc. Natl. Acad. Sci. U.S.A."},
+            {
+                "entity_type": "publication",
+                "journal": "Proceedings of the National Academy of Sciences",
+            },
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"journal": "Lancet"},
+            {"entity_type": "publication", "journal": "The Lancet"},
+        )["status"]
+        == "verified"
+    )
+    assert (
+        verify_record(
+            {"journal": "J. Clin. Oncol."},
+            {"entity_type": "publication", "journal": "Journal of Clinical Oncology"},
+        )["status"]
+        == "verified"
+    )
+
+    # Journal inflation ("Nature Medicine" cited as "Nature") must remain a mismatch
+    assert (
+        verify_record(
+            {"journal": "Nature"},
+            {"entity_type": "publication", "journal": "Nature Medicine"},
+        )["status"]
+        == "mismatch"
+    )
+    assert (
+        verify_record(
+            {"journal": "JAMA"},
+            {"entity_type": "publication", "journal": "JAMA Oncology"},
+        )["status"]
+        == "mismatch"
+    )
+
+
+def test_retracted_publication_returns_retracted_status_and_blocks_silent_verification() -> None:
+    retracted_actual = {
+        "entity_type": "publication",
+        "title": "RETRACTED: Breakthrough stem cell regeneration",
+        "authors": ["Alice Smith"],
+        "year": 2022,
+        "journal": "Nature Medicine",
+        "doi": "10.1038/s41591-022-00001-x",
+        "is_retracted": True,
+        "retraction_details": [
+            {"type": "retraction", "notice_doi": "10.1038/s41591-024-00099-z"}
+        ],
+    }
+
+    result = verify_record(
+        {
+            "title": "Breakthrough stem cell regeneration",
+            "authors": ["Smith"],
+            "year": 2022,
+            "journal": "Nat Med",
+        },
+        retracted_actual,
+    )
+
+    assert result["status"] == "retracted"
+    assert result["retracted"] is True
+    assert result["retraction_details"] == [
+        {"type": "retraction", "notice_doi": "10.1038/s41591-024-00099-z"}
+    ]
+    assert result["fields"]["title"]["status"] == "match"
+
+    # Fabricated citation hijacking a retracted DOI still reports mismatch + retracted flag
+    hijacked = verify_record(
+        {"title": "Completely Different LLM Study", "authors": ["Jones"]},
+        retracted_actual,
+    )
+    assert hijacked["status"] == "mismatch"
+    assert hijacked["retracted"] is True

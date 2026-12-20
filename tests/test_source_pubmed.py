@@ -138,3 +138,43 @@ def test_pubmed_citation_relations_batch_efetch_into_single_call() -> None:
     endpoint, params = mocked_get.call_args_list[1].args
     assert endpoint == "efetch.fcgi"
     assert params["id"] == "11111111,22222222,33333333"
+
+
+def test_pubmed_extracts_retracted_publication_type_and_retraction_in_notice() -> None:
+    import xml.etree.ElementTree as ET
+
+    from nature_academic_search.sources.pubmed import _parse_article
+
+    article_xml = ET.fromstring(
+        """\
+<PubmedArticle>
+  <MedlineCitation>
+    <PMID>44445555</PMID>
+    <Article>
+      <ArticleTitle>Questionable trial results</ArticleTitle>
+      <PublicationTypeList>
+        <PublicationType>Journal Article</PublicationType>
+        <PublicationType>Retracted Publication</PublicationType>
+      </PublicationTypeList>
+    </Article>
+    <CommentsCorrectionsList>
+      <CommentsCorrections RefType="RetractionIn">
+        <RefSource>Lancet. 2024 Jan 1;403:10</RefSource>
+        <PMID>55556666</PMID>
+      </CommentsCorrections>
+    </CommentsCorrectionsList>
+  </MedlineCitation>
+</PubmedArticle>
+"""
+    )
+
+    parsed = _parse_article(article_xml)
+
+    assert parsed["is_retracted"] is True
+    assert parsed["retraction_details"] == [
+        {
+            "type": "retraction",
+            "pmid": "55556666",
+            "ref_source": "Lancet. 2024 Jan 1;403:10",
+        }
+    ]

@@ -158,3 +158,38 @@ def test_build_citation_graph_does_not_leave_dangling_node_at_edge_limit() -> No
     assert len(graph["nodes"]) == 2
     assert len(graph["edges"]) == 1
     assert graph["truncation_reason"] == "max_edges"
+
+
+def test_build_citation_graph_queries_multiple_sources_concurrently() -> None:
+    import threading
+
+    barrier = threading.Barrier(3, timeout=2.0)
+
+    class ConcurrentSource:
+        def __init__(self, ref_id: str) -> None:
+            self.ref = record(ref_id, f"Paper {ref_id}")
+
+        def get_citation_relations(self, identifier: str, relation: str, rows: int) -> dict:
+            # Will raise BrokenBarrierError unless all 3 sources run in parallel threads
+            barrier.wait()
+            return {"references": [self.ref], "cited_by": []}
+
+    seed_with_ids = {
+        **SEED,
+        "pmid": "12345678",
+    }
+    adapters = {
+        "openalex": ConcurrentSource("publication:doi:10.1000/r1"),
+        "crossref": ConcurrentSource("publication:doi:10.1000/r2"),
+        "pubmed": ConcurrentSource("publication:doi:10.1000/r3"),
+    }
+
+    graph = build_citation_graph(
+        seed_with_ids,
+        relation="references",
+        relation_sources=["openalex", "crossref", "pubmed"],
+        adapters=adapters,
+    )
+
+    assert graph["sources_succeeded"] == ["openalex", "crossref", "pubmed"]
+    assert len(graph["edges"]) == 3

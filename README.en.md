@@ -133,7 +133,7 @@ claude plugin install nature-academic-search@wp-a-academic-tools
   "mcpServers": {
     "nature-academic-search": {
       "command": "uvx",
-      "args": ["--from", "nature-academic-search==0.3.4", "nature-academic-search-mcp"],
+      "args": ["--from", "nature-academic-search==0.3.5", "nature-academic-search-mcp"],
       "env": {
         "PUBMED_EMAIL": "researcher@example.com"
       }

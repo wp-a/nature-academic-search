@@ -161,3 +161,32 @@ def test_rank_records_none_preserves_input_without_scores() -> None:
     assert [record["record_id"] for record in ranked] == ["b", "a"]
     assert metadata == {"mode": "none", "score_version": "none"}
     assert "ranking_score" not in ranked[0]
+
+
+def test_rank_records_enforces_word_boundaries_for_short_latin_acronyms() -> None:
+    records = [
+        {
+            "record_id": "publication:doi:10.1/false-substring",
+            "title": "Clinical training for chronic brain pain maintenance",
+            "abstract": "Physical rehabilitation training outcomes.",
+        },
+        {
+            "record_id": "publication:doi:10.1/true-acronym",
+            "title": "Clinical evaluation of AI-assisted triage",
+            "abstract": "Prospective study.",
+        },
+        {
+            "record_id": "publication:doi:10.1/mixed-cjk-acronym",
+            "title": "生成式AI临床教学评估",
+            "abstract": "",
+        },
+    ]
+
+    ranked, _ = rank_records(records, "生成式 AI 评估", mode="relevance")
+
+    scores_by_id = {rec["record_id"]: rec["ranking_score"] for rec in ranked}
+    assert scores_by_id["publication:doi:10.1/false-substring"] == 0.0
+    assert scores_by_id["publication:doi:10.1/true-acronym"] >= 5.0
+    assert scores_by_id["publication:doi:10.1/mixed-cjk-acronym"] > scores_by_id[
+        "publication:doi:10.1/true-acronym"
+    ]

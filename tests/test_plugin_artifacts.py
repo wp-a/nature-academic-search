@@ -119,6 +119,8 @@ def test_skill_routes_chinese_research_requests_and_reports_verification() -> No
         "mesh_required",
         "query_analysis",
         "verified",
+        "retracted",
+        "retraction_details",
         "mismatch",
         "not_found",
         "manual_needed",

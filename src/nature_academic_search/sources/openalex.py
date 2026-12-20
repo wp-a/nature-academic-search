@@ -27,6 +27,7 @@ SELECT_FIELDS = ",".join(
         "abstract_inverted_index",
         "primary_location",
         "open_access",
+        "is_retracted",
     )
 )
 RELATION_SELECT_FIELDS = f"{SELECT_FIELDS},referenced_works"
@@ -203,7 +204,7 @@ def _normalize_work(work: dict[str, Any]) -> dict[str, Any]:
         if name:
             authors.append(name)
 
-    return {
+    record: dict[str, Any] = {
         "entity_type": "publication",
         "title": str(work.get("display_name") or work.get("title") or ""),
         "authors": authors,
@@ -236,6 +237,9 @@ def _normalize_work(work: dict[str, Any]) -> dict[str, Any]:
         ],
         "retrieved_at": _utc_now(),
     }
+    if bool(work.get("is_retracted")):
+        record["is_retracted"] = True
+    return record
 
 
 def _lookup_identifier(identifier: str) -> str:

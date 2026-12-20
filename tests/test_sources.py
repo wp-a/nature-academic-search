@@ -80,3 +80,28 @@ def test_crossref_strips_jats_and_html_markup_from_title_and_abstract() -> None:
 
     assert detail["title"] == "In vivo CRISPR & Cas9 editing"
     assert detail["abstract"] == "We evaluate in vivo delivery & safety."
+
+
+def test_crossref_extracts_retraction_watch_and_relation_signals() -> None:
+    item = {
+        "title": ["Fraudulent clinical biomarker analysis"],
+        "DOI": "10.1000/retracted-paper",
+        "updated-by": [
+            {
+                "type": "retraction",
+                "DOI": "10.1000/retraction-notice",
+                "source": "retraction-watch",
+            }
+        ],
+    }
+
+    detail = CrossRefSource()._normalize_detail_item(item)
+
+    assert detail["is_retracted"] is True
+    assert detail["retraction_details"] == [
+        {
+            "type": "retraction",
+            "notice_doi": "10.1000/retraction-notice",
+            "source": "retraction-watch",
+        }
+    ]

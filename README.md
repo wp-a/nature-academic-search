@@ -204,7 +204,7 @@ claude plugin install nature-academic-search@wp-a-academic-tools
   "mcpServers": {
     "nature-academic-search": {
       "command": "uvx",
-      "args": ["--from", "nature-academic-search==0.3.4", "nature-academic-search-mcp"],
+      "args": ["--from", "nature-academic-search==0.3.5", "nature-academic-search-mcp"],
       "env": {
         "PUBMED_EMAIL": "researcher@example.com"
       }
@@ -224,7 +224,7 @@ claude plugin install nature-academic-search@wp-a-academic-tools
 
 ## 终端与批量工作流
 
-无需打开 AI 客户端，也可以直接在终端或科研脚本中使用完整的 `nature-academic-search` CLI（`0.3.4`）：
+无需打开 AI 客户端，也可以直接在终端或科研脚本中使用完整的 `nature-academic-search` CLI（`0.3.5`）：
 
 ```bash
 uv tool install nature-academic-search

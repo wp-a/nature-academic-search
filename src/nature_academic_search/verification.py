@@ -37,6 +37,65 @@ _IDENTIFIER_FIELDS = {
     "semantic_scholar_id",
     "nct_id",
 }
+_RETRACTION_TITLE_PREFIX = re.compile(
+    r"^\s*(?:\[retracted\]|retracted(?:\s+article|\s+paper)?\s*:)\s*",
+    flags=re.IGNORECASE,
+)
+_RETRACTION_PUB_TYPE_TOKENS = ("retracted publication", "retraction of publication")
+_APOSTROPHES = str.maketrans({"'": "", "\u2019": "", "\u2018": "", "`": ""})
+_JOURNAL_STOPWORDS = frozenset(
+    {
+        "of",
+        "the",
+        "and",
+        "in",
+        "for",
+        "on",
+        "at",
+        "to",
+        "by",
+        "a",
+        "an",
+        "de",
+        "la",
+        "du",
+        "des",
+        "et",
+        "fur",
+        "und",
+    }
+)
+_JOURNAL_ACRONYMS: dict[str, tuple[str, ...]] = {
+    "nejm": ("new", "england", "journal", "medicine"),
+    "pnas": ("proceedings", "national", "academy", "sciences"),
+    "jama": ("journal", "american", "medical", "association"),
+    "bmj": ("british", "medical", "journal"),
+    "jamia": ("journal", "american", "medical", "informatics", "association"),
+    "jmlr": ("journal", "machine", "learning", "research"),
+    "mmwr": ("morbidity", "mortality", "weekly", "report"),
+}
+_SHORT_JOURNAL_ABBREVS: dict[str, frozenset[str]] = {
+    "j": frozenset({"journal"}),
+    "n": frozenset({"new"}),
+    "c": frozenset({"communications"}),
+    "r": frozenset({"royal", "reviews", "review"}),
+    "z": frozenset({"zeitschrift"}),
+    "am": frozenset({"american"}),
+    "br": frozenset({"british"}),
+    "sc": frozenset({"science", "sciences"}),
+    "zh": frozenset({"zhonghua"}),
+}
+_IRREGULAR_JOURNAL_ABBREVS: dict[str, frozenset[str]] = {
+    "natl": frozenset({"national"}),
+    "intl": frozenset({"international"}),
+    "pediatr": frozenset({"pediatrics", "paediatrics", "pediatric", "paediatric"}),
+    "paediatr": frozenset({"pediatrics", "paediatrics", "pediatric", "paediatric"}),
+    "orthop": frozenset({"orthopaedics", "orthopedics", "orthopaedic", "orthopedic"}),
+    "gynecol": frozenset({"gynecology", "gynaecology"}),
+    "gynaecol": frozenset({"gynecology", "gynaecology"}),
+    "anesth": frozenset({"anesthesiology", "anaesthesiology", "anesthesia", "anaesthesia"}),
+    "anaesth": frozenset({"anesthesiology", "anaesthesiology", "anesthesia", "anaesthesia"}),
+}
 
 
 def verify_record(
@@ -83,18 +142,28 @@ def verify_record(
             }
 
     statuses = {field["status"] for field in fields.values()}
+    is_retracted, retraction_details = (
+        _retraction_status(actual) if entity_type == "publication" else (False, [])
+    )
     if "mismatch" in statuses:
         status = "mismatch"
+    elif is_retracted:
+        status = "retracted"
     elif not fields or statuses & {"missing", "uncheckable"}:
         status = "manual_needed"
     else:
         status = "verified"
 
-    return {
+    payload: dict[str, Any] = {
         "status": status,
         "fields": fields,
         "method": "identifier_lookup",
     }
+    if is_retracted:
+        payload["retracted"] = True
+        if retraction_details:
+            payload["retraction_details"] = retraction_details
+    return payload
 
 
 def _values_match(field: str, expected: Any, actual: Any) -> bool:
@@ -104,6 +173,10 @@ def _values_match(field: str, expected: Any, actual: Any) -> bool:
         return _year_value(expected) == _year_value(actual)
     if field in _IDENTIFIER_FIELDS:
         return _canonical_identifier(field, expected) == _canonical_identifier(field, actual)
+    if field == "title":
+        return _titles_match(expected, actual)
+    if field == "journal":
+        return _journals_match(expected, actual)
     return _normalize_text(expected) == _normalize_text(actual)
 
 
@@ -270,4 +343,114 @@ def _canonical_identifier(field: str, value: Any) -> str:
 
 def _normalize_text(value: Any) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return "".join(char for char in text if char.isalnum() or char.isspace()).strip()
+    text = text.translate(_APOSTROPHES).replace("&", " and ")
+    cleaned = "".join(char if char.isalnum() else " " for char in text)
+    return " ".join(cleaned.split())
+
+
+def _retraction_status(actual: Mapping[str, Any]) -> tuple[bool, list[dict[str, Any]]]:
+    raw_details = actual.get("retraction_details")
+    details = (
+        [dict(item) for item in raw_details if isinstance(item, Mapping)]
+        if isinstance(raw_details, Sequence) and not isinstance(raw_details, (str, bytes))
+        else []
+    )
+    pub_type = str(actual.get("publication_type") or "").casefold()
+    title = str(actual.get("title") or "")
+    is_retracted = (
+        bool(actual.get("is_retracted"))
+        or bool(details)
+        or any(token in pub_type for token in _RETRACTION_PUB_TYPE_TOKENS)
+        or bool(_RETRACTION_TITLE_PREFIX.search(title))
+    )
+    return is_retracted, details
+
+
+def _titles_match(expected: Any, actual: Any) -> bool:
+    exp_raw = str(expected or "")
+    act_raw = str(actual or "")
+    if not _RETRACTION_TITLE_PREFIX.search(exp_raw):
+        act_raw = _RETRACTION_TITLE_PREFIX.sub("", act_raw, count=1)
+    exp_norm = _normalize_text(exp_raw)
+    act_norm = _normalize_text(act_raw)
+    if not exp_norm or not act_norm:
+        return False
+    if exp_norm == act_norm:
+        return True
+    return _tokens_match_with_compounds(exp_norm.split(), act_norm.split())
+
+
+def _tokens_match_with_compounds(left: list[str], right: list[str]) -> bool:
+    """Allow hyphenated/open vs closed compounds (e.g. 'fine-tuning' vs 'finetuning')."""
+    i = 0
+    j = 0
+    while i < len(left) and j < len(right):
+        if left[i] == right[j]:
+            i += 1
+            j += 1
+        elif i + 1 < len(left) and left[i] + left[i + 1] == right[j]:
+            i += 2
+            j += 1
+        elif j + 1 < len(right) and left[i] == right[j] + right[j + 1]:
+            i += 1
+            j += 2
+        else:
+            return False
+    return i == len(left) and j == len(right)
+
+
+def _journals_match(expected: Any, actual: Any) -> bool:
+    exp_norm = _normalize_text(expected)
+    act_norm = _normalize_text(actual)
+    if not exp_norm or not act_norm:
+        return False
+    if exp_norm == act_norm:
+        return True
+    exp_tokens = _journal_content_tokens(exp_norm)
+    act_tokens = _journal_content_tokens(act_norm)
+    if not exp_tokens or not act_tokens:
+        return False
+    if exp_tokens == act_tokens:
+        return True
+    if len(exp_tokens) != len(act_tokens) or len(exp_tokens) < 2:
+        return False
+    return all(
+        _journal_word_matches(exp_tok, act_tok)
+        for exp_tok, act_tok in zip(exp_tokens, act_tokens)
+    )
+
+
+def _journal_content_tokens(normalized: str) -> list[str]:
+    raw_tokens = normalized.split()
+    if len(raw_tokens) == 1 and raw_tokens[0] in _JOURNAL_ACRONYMS:
+        return list(_JOURNAL_ACRONYMS[raw_tokens[0]])
+    # Strip trailing USA suffix on PNAS variants before stopword filtering removes "a".
+    pnas_suffixes = (
+        ["u", "s", "a"],
+        ["usa"],
+        ["of", "the", "united", "states", "of", "america"],
+        ["united", "states", "of", "america"],
+    )
+    for suffix in pnas_suffixes:
+        if len(raw_tokens) > len(suffix) + 2 and raw_tokens[-len(suffix) :] == suffix:
+            head = raw_tokens[: -len(suffix)]
+            if head[0].startswith("proc"):
+                raw_tokens = head
+                break
+    return [tok for tok in raw_tokens if tok not in _JOURNAL_STOPWORDS]
+
+
+def _journal_word_matches(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    return _is_iso4_word_abbrev(left, right) or _is_iso4_word_abbrev(right, left)
+
+
+def _is_iso4_word_abbrev(short: str, full: str) -> bool:
+    if len(short) >= len(full):
+        return False
+    if short in _IRREGULAR_JOURNAL_ABBREVS and full in _IRREGULAR_JOURNAL_ABBREVS[short]:
+        return True
+    if len(short) >= 3 and full.startswith(short):
+        return True
+    return full in _SHORT_JOURNAL_ABBREVS.get(short, frozenset())

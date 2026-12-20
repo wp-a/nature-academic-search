@@ -14,6 +14,11 @@ from ..errors import DataSourceError
 
 CROSSREF_API = "https://api.crossref.org"
 _RETRYABLE_STATUSES = {429, 502, 503, 504}
+_RETRACTION_UPDATE_TYPES = frozenset({"retraction", "withdrawal", "removal"})
+_RETRACTION_TITLE_RE = re.compile(
+    r"^\s*(?:\[retracted\]|retracted(?:\s+article|\s+paper)?\s*:)",
+    flags=re.IGNORECASE,
+)
 
 
 class CrossRefSource:
@@ -279,6 +284,13 @@ class CrossRefSource:
         }
         if publication_date:
             record["publication_date"] = publication_date
+        is_retracted, retraction_details = _extract_retraction_info(
+            item, record["title"]
+        )
+        if is_retracted:
+            record["is_retracted"] = True
+            if retraction_details:
+                record["retraction_details"] = retraction_details
         return record
 
     def _normalize_detail_item(self, item: dict) -> dict:
@@ -327,6 +339,56 @@ def _normalize_doi(value: str) -> str:
     if normalized.startswith(("https://doi.org/", "http://doi.org/")):
         normalized = normalized.split("doi.org/", 1)[1]
     return normalized.rstrip(". ")
+
+
+def _extract_retraction_info(
+    item: dict, title: str
+) -> tuple[bool, list[dict[str, str]]]:
+    """Detect CrossRef / Retraction Watch retraction signals on a work item."""
+    details: list[dict[str, str]] = []
+
+    for entry in item.get("updated-by") or []:
+        if not isinstance(entry, dict):
+            continue
+        update_type = str(entry.get("type") or "").strip().casefold()
+        if update_type in _RETRACTION_UPDATE_TYPES:
+            notice: dict[str, str] = {"type": update_type}
+            notice_doi = _normalize_doi(str(entry.get("DOI") or entry.get("doi") or ""))
+            if notice_doi:
+                notice["notice_doi"] = notice_doi
+            if entry.get("source"):
+                notice["source"] = str(entry["source"])
+            if notice not in details:
+                details.append(notice)
+
+    relations = item.get("relation")
+    if isinstance(relations, dict):
+        for entry in relations.get("is-retracted-by") or []:
+            if not isinstance(entry, dict):
+                continue
+            raw_id = str(entry.get("id") or "").strip()
+            id_type = str(entry.get("id-type") or "").strip().casefold()
+            notice = {"type": "retraction"}
+            if raw_id:
+                key = "notice_doi" if id_type == "doi" else "notice_id"
+                notice[key] = _normalize_doi(raw_id) if id_type == "doi" else raw_id
+            if notice not in details:
+                details.append(notice)
+
+    for entry in item.get("update-to") or []:
+        if not isinstance(entry, dict):
+            continue
+        update_type = str(entry.get("type") or "").strip().casefold()
+        if update_type in _RETRACTION_UPDATE_TYPES:
+            notice = {"type": f"{update_type}_notice"}
+            target_doi = _normalize_doi(str(entry.get("DOI") or entry.get("doi") or ""))
+            if target_doi:
+                notice["target_doi"] = target_doi
+            if notice not in details:
+                details.append(notice)
+
+    is_retracted = bool(details) or bool(_RETRACTION_TITLE_RE.search(title or ""))
+    return is_retracted, details
 
 
 def _normalize_reference(item: dict) -> dict:

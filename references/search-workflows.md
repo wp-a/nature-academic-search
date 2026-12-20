@@ -155,15 +155,17 @@ publication 与 trial 源混用会被拒绝。
 
 对进入论文、建议或导出的记录：
 
-1. 用 `get_paper_by_id` 解析 DOI、PMID、PMCID、arXiv、OpenAlex 或 Semantic Scholar ID。
-2. 比较题名、首位作者、期刊/平台、年份和标识符。
-3. 标记 `verified`、`mismatch`、`not_found` 或 `manual_needed`。
-4. 有 DOI 时 `get_citation` 优先使用 CrossRef 格式化；无 DOI 时返回基础引用并标明 `metadata_source`。
-5. NCT 是试验注册，不生成论文引用；其关联 PMID 需作为论文另行解析。
+1. **有强标识符时**：直接用 `get_paper_by_id` 解析 DOI、PMID、PMCID、arXiv、OpenAlex 或 Semantic Scholar ID，并传入 `expected`。
+2. **缺少 DOI / 强标识符时（初稿纯文本参考文献）**：严禁把搜索结果列表里的相似标题直接当成“已核验”。必须先用 `search_papers`（结合题名核心词 + `filters={"author": ..., "date_from": ...}` + `ranking="relevance"`）定位候选记录的强标识符，再对该强标识符调用 `get_paper_by_id(expected={...})` 执行二次字段级回查；若无唯一高置信候选则归入 `manual_needed`。
+3. 比较题名（自动兼容连字符/复合词如 `AI-assisted` ↔ `AI assisted`、`fine-tuning` ↔ `finetuning`）、首位作者、期刊（兼容 NLM / ISO-4 标准缩写如 `Nat. Med.` ↔ `Nature Medicine`，但拒绝把子刊冒充主刊）、年份和标识符。
+4. 标记五种状态：`verified`、`retracted`、`mismatch`、`not_found` 或 `manual_needed`：
+   - 若 CrossRef（Retraction Watch `updated-by` / `is-retracted-by`）、PubMed（`Retracted Publication` / `RetractionIn`）或 OpenAlex（`is_retracted`）显示论文已撤稿，且书目字段吻合，状态标为 `retracted`（并附带 `retraction: true` 与 `retraction_details`）；若借用撤稿 DOI 伪造了其他题名/作者，则标为 `mismatch` 且保留 `retracted: true`。
+5. 有 DOI 且状态为 `verified` 时，`get_citation` 优先使用 CrossRef 格式化；无 DOI 时返回基础引用并标明 `metadata_source`；`retracted` 撤稿论文不得生成推荐引用。
+6. NCT 是试验注册，不生成论文引用；其关联 PMID 需作为论文另行解析。
 
 `get_paper_by_id` 可以接收 `expected` 元数据并返回字段级状态。只有 `verified` 记录才能
-默认进入已核验引用集合；`mismatch`、`not_found` 和 `manual_needed` 必须保留在单独的
-待处理清单中。
+默认进入已核验引用集合；`retracted`、`mismatch`、`not_found` 和 `manual_needed` 必须保留在单独的
+告警或待处理清单中。
 
 ## 7. 结果报告
 

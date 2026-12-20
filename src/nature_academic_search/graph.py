@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .provenance import stable_record_id
+
+MAX_GRAPH_WORKERS = 8
 
 DEFAULT_RELATION_SOURCES = (
     "openalex",
@@ -52,6 +55,9 @@ def build_citation_graph(
 
     for current_depth in range(1, depth + 1):
         next_frontier: dict[str, dict[str, Any]] = {}
+        pending_queries: list[
+            tuple[str, str, Any, str, str, tuple[str, ...]]
+        ] = []
         for current in sorted(frontier, key=lambda item: str(item["record_id"])):
             current_id = str(current["record_id"])
             for source in selected_sources:
@@ -86,23 +92,41 @@ def build_citation_graph(
                 if not identifier:
                     _append_skip(skipped, source, "missing_source_identifier")
                     continue
-                if source not in queried:
-                    queried.append(source)
-                try:
-                    payload = adapter.get_citation_relations(
+                pending_queries.append(
+                    (
+                        current_id,
+                        source,
+                        adapter,
                         identifier,
                         adapter_relation,
-                        rows,
+                        supported_relations,
                     )
-                except Exception as exc:
+                )
+
+        batch_size = max(len(selected_sources), MAX_GRAPH_WORKERS, 1)
+        for batch_start in range(0, len(pending_queries), batch_size):
+            batch = pending_queries[batch_start : batch_start + batch_size]
+            outcomes = _execute_relation_batch(batch, rows)
+            for (
+                current_id,
+                source,
+                _adapter,
+                _identifier,
+                _adapter_relation,
+                supported_relations,
+            ), outcome in zip(batch, outcomes):
+                if source not in queried:
+                    queried.append(source)
+                if isinstance(outcome, BaseException):
                     errors.append(
                         {
                             "source": source,
                             "record_id": current_id,
-                            "error": str(exc),
+                            "error": str(outcome),
                         }
                     )
                     continue
+                payload = outcome
                 if source not in succeeded:
                     succeeded.append(source)
 
@@ -259,3 +283,24 @@ def _append_skip(skipped: list[dict[str, str]], source: str, reason: str) -> Non
     item = {"source": source, "reason": reason}
     if item not in skipped:
         skipped.append(item)
+
+
+def _execute_relation_batch(
+    batch: Sequence[tuple[str, str, Any, str, str, tuple[str, ...]]],
+    rows: int,
+) -> list[Any]:
+    """Run citation-relation lookups concurrently while preserving task order."""
+
+    def _call_one(task: tuple[str, str, Any, str, str, tuple[str, ...]]) -> Any:
+        _current_id, _source, adapter, identifier, adapter_relation, _supported = task
+        try:
+            return adapter.get_citation_relations(identifier, adapter_relation, rows)
+        except Exception as exc:
+            return exc
+
+    if len(batch) <= 1:
+        return [_call_one(task) for task in batch]
+
+    workers = min(MAX_GRAPH_WORKERS, len(batch))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return list(executor.map(_call_one, batch))

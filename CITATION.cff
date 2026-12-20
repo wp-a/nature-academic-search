@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/wp-a/nature-academic-search"
 url: "https://www.wpironman.top/2026/07/academic-paper-search-reproducible-literature-search/"
 license: MIT
-version: "0.3.4"
-date-released: "2026-12-05"
+version: "0.3.5"
+date-released: "2026-12-20"
 keywords:
   - academic-search
   - citation-verification

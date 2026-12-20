@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -20,6 +21,12 @@ logger = setup_logging()
 BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 SOURCE_NAME = "pubmed"
 _RETRYABLE_STATUSES = {429, 502, 503, 504}
+_RETRACTION_PUB_TYPES = frozenset({"retracted publication", "retraction of publication"})
+_RETRACTION_REF_TYPES = frozenset({"RetractionIn", "RetractionOf"})
+_RETRACTION_TITLE_RE = re.compile(
+    r"^\s*(?:\[retracted\]|retracted(?:\s+article|\s+paper)?\s*:)",
+    flags=re.IGNORECASE,
+)
 _USER_AGENT = (
     f"nature-academic-search/{__version__} "
     "(+https://github.com/wp-a/nature-academic-search)"
@@ -144,9 +151,9 @@ def _parse_article(article: ET.Element) -> dict[str, Any]:
         else ""
     )
     publication_types = [
-        text.strip()
-        for text in art.findall("PublicationTypeList/PublicationType")
-        if text.text
+        el.text.strip()
+        for el in art.findall("PublicationTypeList/PublicationType")
+        if el.text
     ]
 
     # Journal
@@ -172,8 +179,6 @@ def _parse_article(article: ET.Element) -> dict[str, Any]:
                     medline_date = pub_date.find("MedlineDate")
                     if medline_date is not None and medline_date.text:
                         # Extract first 4-digit year from string like "2024 Jan-Feb"
-                        import re
-
                         m = re.search(r"\d{4}", medline_date.text)
                         if m:
                             year = int(m.group())
@@ -185,7 +190,11 @@ def _parse_article(article: ET.Element) -> dict[str, Any]:
             doi = eloi.text.strip()
             break
 
-    return {
+    is_retracted, retraction_details = _extract_pubmed_retraction(
+        citation, publication_types, title
+    )
+
+    record: dict[str, Any] = {
         "title": title,
         "authors": authors,
         "year": year,
@@ -197,6 +206,46 @@ def _parse_article(article: ET.Element) -> dict[str, Any]:
         "publication_type": "; ".join(publication_types),
         "source": SOURCE_NAME,
     }
+    if is_retracted:
+        record["is_retracted"] = True
+        if retraction_details:
+            record["retraction_details"] = retraction_details
+    return record
+
+
+def _extract_pubmed_retraction(
+    citation: ET.Element,
+    publication_types: Sequence[str],
+    title: str,
+) -> tuple[bool, list[dict[str, str]]]:
+    """Extract PubMed retraction indicators from PublicationType and CommentsCorrections."""
+    details: list[dict[str, str]] = []
+    has_retracted_type = any(
+        pub_type.strip().casefold() in _RETRACTION_PUB_TYPES
+        for pub_type in publication_types
+    )
+    for item in citation.findall("CommentsCorrectionsList/CommentsCorrections"):
+        ref_type = (item.get("RefType") or "").strip()
+        if ref_type not in _RETRACTION_REF_TYPES:
+            continue
+        notice: dict[str, str] = {
+            "type": "retraction" if ref_type == "RetractionIn" else "retraction_notice"
+        }
+        ref_pmid = (item.findtext("PMID") or "").strip()
+        ref_source = (item.findtext("RefSource") or "").strip()
+        if ref_pmid:
+            notice["pmid"] = ref_pmid
+        if ref_source:
+            notice["ref_source"] = ref_source
+        if notice not in details:
+            details.append(notice)
+
+    is_retracted = (
+        has_retracted_type
+        or bool(details)
+        or bool(_RETRACTION_TITLE_RE.search(title or ""))
+    )
+    return is_retracted, details
 
 
 def _extract_elink_ids(payload: Any, linkname: str) -> list[str]:

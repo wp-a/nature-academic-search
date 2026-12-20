@@ -67,23 +67,44 @@ def _score_record(
     score = 0.0
     reasons: list[str] = []
     for term in terms:
-        if term in title:
+        if _term_matches(term, title):
             score += 5.0
             reasons.append(f"title:{term}")
-        elif term in abstract:
+        elif _term_matches(term, abstract):
             score += 2.0
             reasons.append(f"abstract:{term}")
-        elif term in subjects:
+        elif _term_matches(term, subjects):
             score += 1.0
             reasons.append(f"subject:{term}")
 
-    if query and query in title:
+    if query and _phrase_matches(query, title):
         score += 3.0
         reasons.append("title:exact phrase")
     if _identifier_matches(record, query):
         score += 100.0
         reasons.append("identifier:exact match")
     return score, reasons
+
+
+_ASCII_ALNUM = re.compile(r"^[a-z0-9]", flags=re.IGNORECASE)
+_ASCII_ALNUM_END = re.compile(r"[a-z0-9]$", flags=re.IGNORECASE)
+
+
+def _term_matches(term: str, text: str) -> bool:
+    if not term or not text:
+        return False
+    if CJK_CHAR.search(term):
+        return term in text
+    return _phrase_matches(term, text)
+
+
+def _phrase_matches(phrase: str, text: str) -> bool:
+    if not phrase or not text:
+        return False
+    prefix = r"(?<![a-z0-9])" if _ASCII_ALNUM.search(phrase) else ""
+    suffix = r"(?![a-z0-9])" if _ASCII_ALNUM_END.search(phrase) else ""
+    pattern = f"{prefix}{re.escape(phrase)}{suffix}"
+    return bool(re.search(pattern, text))
 
 
 def _tokens(value: str) -> list[str]:

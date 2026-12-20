@@ -451,6 +451,13 @@ def _merge_record(target: dict[str, Any], incoming: Mapping[str, Any]) -> None:
             if conflict not in target["conflicts"]:
                 target["conflicts"].append(conflict)
 
+    if incoming.get("is_retracted"):
+        target["is_retracted"] = True
+    for notice in incoming.get("retraction_details") or []:
+        details = target.setdefault("retraction_details", [])
+        if notice not in details:
+            details.append(notice)
+
     for key, value in incoming.items():
         if key in {
             "source",
@@ -460,6 +467,8 @@ def _merge_record(target: dict[str, Any], incoming: Mapping[str, Any]) -> None:
             "citation_count_source",
             "citation_counts",
             "conflicts",
+            "is_retracted",
+            "retraction_details",
         }:
             continue
         existing = target.get(key)
