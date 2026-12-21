@@ -94,7 +94,11 @@ def _get(
             if attempt < max_retries:
                 time.sleep(min(float(2**attempt), 10.0))
                 continue
-            raise DataSourceError(SOURCE_NAME, f"Request failed: {url}", exc) from exc
+            raise DataSourceError(
+                SOURCE_NAME,
+                f"Request failed ({type(exc).__name__}): {url}",
+                exc,
+            ) from exc
 
     raise AssertionError("PubMed retry loop exited unexpectedly")
 

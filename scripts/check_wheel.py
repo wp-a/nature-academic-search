@@ -71,6 +71,13 @@ async def check_mcp(command: Path) -> None:
             assert {"expected", "include_relations"} <= set(
                 tools["get_paper_by_id"].inputSchema["properties"]
             )
+            call_result = await session.call_tool(
+                "search_papers",
+                {"query": "smoke", "sources": ["pubmed"], "rows": 1},
+            )
+            assert not call_result.isError, call_result
+            payload = json.loads(call_result.content[0].text)
+            assert "search_run" in payload and payload["sources_queried"] == ["pubmed"], payload
 
 
 def check_workflow() -> None:

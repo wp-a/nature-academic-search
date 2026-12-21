@@ -178,3 +178,26 @@ def test_pubmed_extracts_retracted_publication_type_and_retraction_in_notice() -
             "ref_source": "Lancet. 2024 Jan 1;403:10",
         }
     ]
+
+
+def test_pubmed_get_retries_connection_errors_and_surfaces_exception_class() -> None:
+    import pytest
+    import requests
+
+    from nature_academic_search.errors import DataSourceError
+    from nature_academic_search.sources import pubmed
+
+    with (
+        patch.object(pubmed, "get_config", return_value=config()),
+        patch.object(pubmed.time, "sleep"),
+        patch.object(
+            pubmed.requests,
+            "get",
+            side_effect=requests.ConnectionError("reset by peer"),
+        ) as mocked_get,
+    ):
+        with pytest.raises(DataSourceError) as excinfo:
+            pubmed._get("esearch.fcgi", {"db": "pubmed", "term": "cancer"}, max_retries=2)
+
+    assert mocked_get.call_count == 3
+    assert "ConnectionError" in str(excinfo.value)
