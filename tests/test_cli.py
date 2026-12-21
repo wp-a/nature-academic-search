@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from pytest import CaptureFixture
 
@@ -193,7 +193,7 @@ def test_cli_search_prints_tool_json_without_network() -> None:
     )
     with patch(
         "nature_academic_search.server.search_papers",
-        return_value=payload,
+        new=AsyncMock(return_value=payload),
     ) as search_papers:
         status = main(["search", "generative AI", "--rows", "3"])
 
@@ -333,7 +333,7 @@ def test_cli_search_translate_rewrites_query_via_relay(capsys) -> None:
         ),
         patch(
             "nature_academic_search.server.search_papers",
-            return_value=json.dumps({"results": [], "result_count": 0}),
+            new=AsyncMock(return_value=json.dumps({"results": [], "result_count": 0})),
         ) as search_mock,
     ):
         exit_code = main(["search", "生成式 AI 医学教育", "--translate", "--rows", "3"])
@@ -363,7 +363,7 @@ def test_cli_search_filters_and_verify_relations_pass_through(capsys) -> None:
 
     with patch(
         "nature_academic_search.server.search_papers",
-        return_value=json.dumps({"results": [], "result_count": 0}),
+        new=AsyncMock(return_value=json.dumps({"results": [], "result_count": 0})),
     ) as search_mock:
         code = main(
             [

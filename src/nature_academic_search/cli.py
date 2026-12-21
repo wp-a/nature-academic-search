@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from argparse import Namespace
@@ -197,14 +198,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 **translated,
             }
 
-        raw_payload = search_papers(
-            effective_query,
-            sources=_csv(args.sources),
-            rows=args.rows,
-            entity_type=args.entity_type,
-            enrich=_csv(args.enrich),
-            filters=_search_filters(args) or None,
-            ranking=args.ranking,
+        # search_papers is a coroutine function (required for MCP stdio
+        # dispatch); the CLI has no running event loop, so drive it here.
+        raw_payload = asyncio.run(
+            search_papers(
+                effective_query,
+                sources=_csv(args.sources),
+                rows=args.rows,
+                entity_type=args.entity_type,
+                enrich=_csv(args.enrich),
+                filters=_search_filters(args) or None,
+                ranking=args.ranking,
+            )
         )
         if translation_meta is not None:
             try:
