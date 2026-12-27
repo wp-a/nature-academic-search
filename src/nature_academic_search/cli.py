@@ -135,6 +135,50 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Approve the plan and allow source retrieval",
     )
+    memory_parser = subparsers.add_parser(
+        "memory",
+        help="Opt-in Claude-Mem (:37777) session memory bridge",
+    )
+    memory_subparsers = memory_parser.add_subparsers(dest="memory_command", required=True)
+    for action_name, help_text in (
+        ("status", "Check opt-in Claude-Mem worker health"),
+        ("mcp-config", "Print pinned disabled-by-default Claude-Mem MCP presets"),
+    ):
+        action_parser = memory_subparsers.add_parser(action_name, help=help_text)
+        action_parser.add_argument("--enable", action="store_true", help="Enable for this command")
+        action_parser.add_argument("--project", help="Explicit project scope override")
+
+    search_mem_parser = memory_subparsers.add_parser(
+        "search",
+        help="Search project-isolated Claude-Mem observations",
+    )
+    search_mem_parser.add_argument("query", help="Memory search query")
+    search_mem_parser.add_argument("--limit", type=int, default=10, help="Maximum observations")
+    search_mem_parser.add_argument("--project", help="Explicit project scope")
+    search_mem_parser.add_argument("--enable", action="store_true", help="Enable for this command")
+
+    recall_mem_parser = memory_subparsers.add_parser(
+        "recall",
+        help="Run 3-step progressive disclosure recall from Claude-Mem",
+    )
+    recall_mem_parser.add_argument("query", help="Recall query")
+    recall_mem_parser.add_argument("--limit", type=int, default=5, help="Maximum observations")
+    recall_mem_parser.add_argument("--project", help="Explicit project scope")
+    recall_mem_parser.add_argument("--enable", action="store_true", help="Enable for this command")
+
+    save_mem_parser = memory_subparsers.add_parser(
+        "save",
+        help="Save a redacted note when allow_save is explicitly enabled",
+    )
+    save_mem_parser.add_argument("text", help="Observation text")
+    save_mem_parser.add_argument("--title", default="", help="Optional observation title")
+    save_mem_parser.add_argument("--project", help="Explicit project scope")
+    save_mem_parser.add_argument("--enable", action="store_true", help="Enable for this command")
+    save_mem_parser.add_argument(
+        "--allow-save",
+        action="store_true",
+        help="Explicitly allow writing to /api/memory/save",
+    )
     return parser
 
 
@@ -254,7 +298,42 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return int(result.get("status") == "failed")
+    if args.command == "memory":
+        return _run_memory_command(args)
     return 0
+
+
+def _run_memory_command(args: Namespace) -> int:
+    from .claude_mem import ClaudeMemClient, get_claude_mem_mcp_servers
+    from .config import get_config
+
+    cfg = get_config().claude_mem
+    if getattr(args, "enable", False):
+        cfg.enabled = True
+    if getattr(args, "allow_save", False):
+        cfg.allow_save = True
+    if getattr(args, "project", None):
+        cfg.project = args.project
+
+    if args.memory_command == "mcp-config":
+        payload = get_claude_mem_mcp_servers(enabled=cfg.enabled)
+        return _print_json(json.dumps(payload, ensure_ascii=False, indent=2))
+
+    client = ClaudeMemClient(cfg)
+    try:
+        if args.memory_command == "status":
+            result = client.health()
+        elif args.memory_command == "search":
+            result = client.search(args.query, limit=args.limit)
+        elif args.memory_command == "recall":
+            result = client.recall(args.query, limit=args.limit)
+        elif args.memory_command == "save":
+            result = client.save(args.text, title=args.title)
+        else:
+            result = {"ok": False, "error": f"Unsupported memory command: {args.memory_command}"}
+    except ValueError as exc:
+        result = {"ok": False, "error": str(exc)}
+    return _print_json(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 def _csv(value: str | None) -> list[str] | None:

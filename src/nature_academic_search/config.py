@@ -90,6 +90,15 @@ class Config:
     def max_rows(self) -> int:
         return int(os.environ.get("ACADEMIC_SEARCH_MAX_ROWS") or 50)
 
+    @property
+    def claude_mem(self) -> Any:
+        from .claude_mem import ClaudeMemConfig
+
+        section = self._config.get("claude_mem")
+        return ClaudeMemConfig.from_env(
+            toml_section=section if isinstance(section, dict) else None,
+        )
+
     def _value(self, section: str, key: str, default: Any) -> Any:
         return self._config.get(section, {}).get(key, default)
 
